@@ -225,7 +225,7 @@ function route() {
   get('nav').hidden = id==='inicio' || inCalculation;
   get('calculationNav').hidden = !inCalculation;
   if (inCalculation) renderCalculationNav(id);
-  const wallCalculation = ['b313','b314','b318'].includes(id);
+  const wallCalculation = ['b313','b314','b318','nbr15280'].includes(id);
   document.body.classList.toggle('wall-calculation', wallCalculation);
   for (const link of get('nav').querySelectorAll('a')) {
     if (link.hash==='#'+id) link.setAttribute('aria-current','page');

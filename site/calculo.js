@@ -42,7 +42,7 @@ function renderCalculationNav(id) {
     ['nbr12712','ABNT NBR 12712 — Redes de Distribuição de Gás'],
     ['pressao','Pressão Máxima Admissível (Tubulação × Flange)']].map(([key,title])=>
       '<a href="#'+key+'"'+(key===id?' aria-current="page"':'')+'>'+title+
-      (key===id && ['b313','b314','b318'].includes(key)?'<strong class="calc-active-badge" aria-hidden="true">ACTIVE</strong>':'')+'</a>').join('')+
+      (key===id && ['b313','b314','b318','nbr15280'].includes(key)?'<strong class="calc-active-badge" aria-hidden="true">ACTIVE</strong>':'')+'</a>').join('')+
     '<span>Vão Livre Máximo / Span de Tubulações</span><span>Flexibilidade, Dilatação &amp; Cargas Térmicas</span><span>Perda de Carga / Hidráulica</span></div></details>'+
     '<details><summary>Vasos de Pressão (ASME VIII)</summary><p>Módulo indisponível.</p></details>'+
     '<details><summary>Flanges e Conexões</summary><a href="#pressao">Tubulação × Flange</a></details>'+

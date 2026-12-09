@@ -39,25 +39,25 @@
 .wall-factors p{margin:4px 0}
 @media(min-width:1181px){
   .wall-pipeline .wall-material{grid-template-columns:1.35fr 1fr 1.05fr 1.05fr}
-  .wall-gas .wall-material{grid-template-columns:1.35fr 1fr 1.25fr .8fr}
+  .wall-pipeline-compact .wall-material{grid-template-columns:1.35fr 1fr 1.25fr .8fr}
   .wall-pipeline .wall-service button{grid-column:6}
-  .wall-content:has(.wall-gas) .wall-heading h1{font-size:17px}
-  .wall-content:has(.wall-gas) .wall-ref{font-size:8px;padding-inline:4px}
-  .wall-content:has(.wall-gas) .wall-actions{flex-wrap:nowrap;align-items:center;flex-shrink:0}
-  .wall-content:has(.wall-gas) .wall-actions button{white-space:nowrap}
-  .wall-layout:has(.wall-gas) .wall-main{align-content:start}
-  .wall-layout:has(.wall-gas) .wall-panel:has(.wall-equation){min-height:100px}
-  .wall-layout:has(.wall-gas) .wall-equation ul{columns:2;font-size:9px}
-  .wall-layout:has(.wall-gas) .wall-equation li{break-inside:avoid}
-  .wall-layout:has(.wall-gas) .wall-side{min-height:0}
-  .wall-layout:has(.wall-gas) #pipeDiagram svg{max-width:205px}
-  .wall-layout:has(.wall-gas) .wall-table td{padding-block:0}
-  .wall-layout:has(.wall-gas) .wall-tail{margin-top:3px}
-  .wall-gas .wall-factors{grid-area:1/5;margin:0;align-self:end}
-  .wall-gas .wall-factors[open]{grid-area:2/1/3/-1}
-  .wall-gas .wall-factors summary{white-space:nowrap;padding:5px 0}
+  .wall-content:has(.wall-pipeline-compact) .wall-heading h1{font-size:17px}
+  .wall-content:has(.wall-pipeline-compact) .wall-ref{font-size:8px;padding-inline:4px}
+  .wall-content:has(.wall-pipeline-compact) .wall-actions{flex-wrap:nowrap;align-items:center;flex-shrink:0}
+  .wall-content:has(.wall-pipeline-compact) .wall-actions button{white-space:nowrap}
+  .wall-layout:has(.wall-pipeline-compact) .wall-main{align-content:start}
+  .wall-layout:has(.wall-pipeline-compact) .wall-panel:has(.wall-equation){min-height:100px}
+  .wall-layout:has(.wall-pipeline-compact) .wall-equation ul{columns:2;font-size:9px}
+  .wall-layout:has(.wall-pipeline-compact) .wall-equation li{break-inside:avoid}
+  .wall-layout:has(.wall-pipeline-compact) .wall-side{min-height:0}
+  .wall-layout:has(.wall-pipeline-compact) #pipeDiagram svg{max-width:205px}
+  .wall-layout:has(.wall-pipeline-compact) .wall-table td{padding-block:0}
+  .wall-layout:has(.wall-pipeline-compact) .wall-tail{margin-top:3px}
+  .wall-pipeline-compact .wall-factors{grid-area:1/5;margin:0;align-self:end}
+  .wall-pipeline-compact .wall-factors[open]{grid-area:2/1/3/-1}
+  .wall-pipeline-compact .wall-factors summary{white-space:nowrap;padding:5px 0}
 }
-.wall-gas .wall-factors[open]{grid-column:1/-1}
+.wall-pipeline-compact .wall-factors[open]{grid-column:1/-1}
 .wall-toolbar{margin:5px 0}.wall-toolbar span{margin-left:auto;color:#49576a;font-size:10px}
 .wall-tail span{margin-left:0;margin-right:auto}
 .wall-table{max-height:218px;border:1px solid #e0e6ee;border-radius:4px}

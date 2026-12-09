@@ -47,10 +47,14 @@ function drawPipeSection(od, wall, corrosion, required) {
 function renderWallCalculation(module) {
   const process = module==='b313';
   const gas = module==='b318';
+  const terrestrial = module==='nbr15280';
+  const compactPipeline = gas || terrestrial;
   const standard = modules.find(([id])=>id===module)[1];
-  const subtitle = gas ? 'dutos de transporte e distribuição de gás' : 'dutos de transporte de líquidos (oleodutos e adutoras)';
+  const subtitle = gas ? 'dutos de transporte e distribuição de gás' :
+    terrestrial ? 'dutos terrestres conforme a ABNT NBR 15280-1' : 'dutos de transporte de líquidos (oleodutos e adutoras)';
   const reference = process ? 'Process Piping (Ed. 2024)' :
-    gas ? 'Gas Transmission &amp; Distribution Piping Systems' : 'Pipeline Transportation Systems';
+    gas ? 'Gas Transmission &amp; Distribution Piping Systems' :
+    terrestrial ? 'Dutos Terrestres — Projeto' : 'Pipeline Transportation Systems';
   const locationClasses = [
     ['1-1',0.80,'Classe 1 · Divisão 1'],
     ['1-2',0.72,'Classe 1 · Divisão 2'],
@@ -78,30 +82,33 @@ function renderWallCalculation(module) {
     '<div class="wall-actions"><button type="button" id="saveMemory">▣ Salvar Memória</button><button type="button" id="print">▤ Gerar Relatório PDF</button>'+
     '<button type="button" class="wall-primary" id="emit">Emitir para Especificação</button></div></div>'+
     '<div class="wall-layout"><div class="wall-main">'+
-    '<form class="wall-panel'+(gas?' wall-pipeline wall-gas':process?'':' wall-pipeline')+'" id="inputs"><h2>Dados de Entrada</h2><div class="wall-fields wall-material">'+
+    '<form class="wall-panel'+(compactPipeline?' wall-pipeline wall-pipeline-compact':process?'':' wall-pipeline')+'" id="inputs"><h2>Dados de Entrada</h2><div class="wall-fields wall-material">'+
     (process ?
     '<label>Material (ASTM Code)<select id="material"></select></label>'+
     '<label>Tensão Admissível (S)<output id="stress313">—</output></label>'+
     '<label>Fator de Junta (E)<output id="joint313">—</output></label>'+
     num('Fator Red. Junta Soldada (W)','w',1,0.000001,1)+
     '<label>Coeficiente (Y)<output id="coef313">—</output></label>' :
-    '<label>Material (Norma API)<select id="material"></select></label>'+
+    '<label>Material (Norma '+(terrestrial?'API / ABNT':'API')+')<select id="material"></select></label>'+
     num('Tensão Mínima de Escoamento SMYS (MPa)','smys',gas?413.68:358.53,0.000001)+
-    (gas?'<label>Classe de Locação / Fator de Projeto (F)<select id="locationClass"></select></label>'+num('Fator de Temperatura (T)','derate',1,0.000001,1):
-    num('Fator de Projeto (F)','f',0.72,0.000001,1)+num('Fator de Junta (E)','e',1,0.000001,1)))+'</div>'+
-    '<div class="wall-fields wall-service"><label>Pressão de Projeto (P)<span class="pressure-input"><input id="p" required type="number" step="any" min="0" value="'+(process?53:gas?98.5:85.6)+'">'+
+    (gas?'<label>Classe de Locação / Fator de Projeto (F)<select id="locationClass"></select></label>':
+      terrestrial?num('Fator de Junta (E)','e',1,0.000001,1):
+      num('Fator de Projeto (F)','f',0.72,0.000001,1)+num('Fator de Junta (E)','e',1,0.000001,1))+
+    (compactPipeline?num('Fator de Temperatura (T)','derate',1,0.000001,1):''))+'</div>'+
+    '<div class="wall-fields wall-service"><label>Pressão de Projeto (P)<span class="pressure-input"><input id="p" required type="number" step="any" min="0" value="'+(process?53:gas?98.5:terrestrial?72:85.6)+'">'+
     '<select id="unit" aria-label="Unidade de pressão"><option>kgf/cm²</option><option>bar</option><option>MPa</option><option>psi</option></select></span></label>'+
-    num('Temperatura de Projeto (°C)','temperature',process?150:gas?50:60,-273.15)+num('Corrosão (mm)','c',process?3:1.5)+
+    num('Temperatura de Projeto (°C)','temperature',process?150:gas?50:terrestrial?55:60,-273.15)+num('Corrosão (mm)','c',process?3:1.5)+
     num('Tolerância Fabr. (%)','tol',12.5,0,99.99)+(process?num('Rosca / Escavação (mm)','groove',0):'')+
     '<button type="submit" class="wall-primary">＋ Calcular Todos os DNs</button>'+
-    (gas?'<details class="wall-factors"><summary>Outros fatores</summary>':'</div>')+
-    (!gas&&!process?'<details class="wall-factors"><summary>Condições de cálculo</summary>':'')+
+    (compactPipeline?'<details class="wall-factors"><summary>'+ (terrestrial?'Fator F':'Outros fatores')+'</summary>':'</div>')+
+    (!compactPipeline&&!process?'<details class="wall-factors"><summary>Condições de cálculo</summary>':'')+
     (process?'':
     (gas?num('Fator de Junta (E)','e',1,0.000001,1)+'<div id="customDesignFactor">'+num('Fator de Projeto (F) informado','f',0.60,0.000001,1)+'</div>':
+      terrestrial?num('Fator de Projeto (F)','f',0.72,0.000001,1):
       num('Fator de temperatura (T)','derate',1,0.000001,1))+
-    (gas?'<p>Informe T conforme o trecho e a temperatura de projeto.</p>':'')+
+    (compactPipeline?'<p>Informe T conforme o trecho e a temperatura de projeto.</p>':'')+
     '<p>Valores iniciais da memória de referência. Confira os fatores para a edição aplicável e as condições do trecho.</p></details>')+
-    (gas?'</div>':'')+'</form>'+
+    (compactPipeline?'</div>':'')+'</form>'+
     '<section class="wall-panel"><h2>'+(process?'Equação (3a) — ASME B31.3 (Espessura Mínima Requerida por Pressão Interna)':'Equação de Espessura — '+standard+' (Pressão Interna)')+'</h2>'+
     '<div class="wall-equation"><div class="fraction-equation">'+
     '<i>t<sub>m</sub> = </i><span><i>P · D</i><i id="wallDenominator">'+denominator+'</i></span><i> + c</i></div>'+
@@ -246,7 +253,7 @@ function renderWallCalculation(module) {
     const csv=[headers.slice(1),...rows].map(row=>row.map(encode).join(';')).join('\r\n');
     const source=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));
     const link=document.createElement('a');
-    link.href=source;link.download=standard.replace('ASME ','')+'-selecao-SPEC.csv';link.click();
+    link.href=source;link.download=standard.replace('ASME ','').replaceAll(' ','-')+'-selecao-SPEC.csv';link.click();
     setTimeout(()=>URL.revokeObjectURL(source),1000);
   }
   get('material').onchange=setMaterialDefaults;
