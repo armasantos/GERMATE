@@ -1,0 +1,132 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+model Tenant {
+  id String @id
+  name String
+  projects Project[]
+  @@map("tenants")
+}
+model Project {
+  id String
+  tenant_id String
+  name String
+  tenant Tenant @relation(fields: [tenant_id], references: [id], onDelete: Restrict)
+  disciplines Discipline[]
+  @@id([tenant_id, id])
+  @@map("projects")
+}
+model Discipline {
+  id String
+  tenant_id String
+  project_id String
+  name String
+  project Project @relation(fields: [tenant_id, project_id], references: [tenant_id, id], onDelete: Restrict)
+  access UserProjectAccess[]
+  records Record[]
+  @@id([tenant_id, project_id, id])
+  @@map("disciplines")
+}
+model User {
+  id String @id
+  email String @unique
+  registration String @unique
+  name String
+  password_hash String
+  enabled Int @default(1)
+  access UserProjectAccess[]
+  records Record[]
+  auditLogs AuditLog[]
+  @@map("users")
+}
+model Role {
+  id String @id
+  name String
+  permissions RolePermission[]
+  access UserProjectAccess[]
+  @@map("roles")
+}
+model Permission {
+  id String @id
+  module String
+  action String
+  roles RolePermission[]
+  @@unique([module, action])
+  @@map("permissions")
+}
+model RolePermission {
+  role_id String
+  permission_id String
+  role Role @relation(fields: [role_id], references: [id], onDelete: Restrict)
+  permission Permission @relation(fields: [permission_id], references: [id], onDelete: Restrict)
+  @@id([role_id, permission_id])
+  @@map("role_permissions")
+}
+model UserProjectAccess {
+  user_id String
+  tenant_id String
+  project_id String
+  discipline_id String
+  role_id String
+  user User @relation(fields: [user_id], references: [id], onDelete: Restrict)
+  discipline Discipline @relation(fields: [tenant_id, project_id, discipline_id], references: [tenant_id, project_id, id], onDelete: Restrict)
+  role Role @relation(fields: [role_id], references: [id], onDelete: Restrict)
+  sessions Session[]
+  @@id([user_id, tenant_id, project_id, discipline_id, role_id])
+  @@map("user_project_access")
+}
+model Session {
+  id String @id
+  user_id String
+  tenant_id String
+  project_id String
+  discipline_id String
+  role_id String
+  expires_at Int
+  access UserProjectAccess @relation(fields: [user_id, tenant_id, project_id, discipline_id, role_id], references: [user_id, tenant_id, project_id, discipline_id, role_id], onDelete: Cascade)
+  @@map("sessions")
+}
+model Record {
+  id String @id
+  tenant_id String
+  project_id String
+  discipline_id String
+  module String
+  title String
+  data String
+  status String
+  created_by String
+  revision Int @default(1)
+  previous_id String? @unique(map: "record_revision")
+  mr_id String?
+  deleted Int @default(0)
+  created_at String @default(dbgenerated("(CURRENT_TIMESTAMP::text)"))
+  discipline Discipline @relation(fields: [tenant_id, project_id, discipline_id], references: [tenant_id, project_id, id], onDelete: Restrict)
+  author User @relation(fields: [created_by], references: [id], onDelete: Restrict)
+  previous Record? @relation("Revisions", fields: [previous_id], references: [id], onDelete: Restrict)
+  next Record? @relation("Revisions")
+  mr Record? @relation("PurchaseRequisition", fields: [mr_id], references: [id], onDelete: Restrict)
+  orders Record[] @relation("PurchaseRequisition")
+  @@index([tenant_id, project_id, discipline_id, module, deleted], map: "scoped_records")
+  @@map("records")
+}
+model AuditLog {
+  id Int @id @default(autoincrement())
+  user_id String
+  timestamp String
+  ip_address String
+  tenant_id String
+  project_id String
+  discipline_id String
+  module String
+  action String
+  record_id String?
+  valor_anterior String?
+  valor_novo String?
+  user User @relation(fields: [user_id], references: [id], onDelete: Restrict)
+  @@map("audit_logs")
+}

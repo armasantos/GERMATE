@@ -116,3 +116,5 @@
 .calc-history th:nth-child(5){width:11%}
 .calc-history th:nth-child(6){width:14%}
 .calc-history th{font-weight:500;color:#344152}
+.calc-history table:has(th:nth-child(7)){table-layout:auto}
+.calc-history td button{padding:4px 6px;font-size:10px;margin-inline-end:4px}

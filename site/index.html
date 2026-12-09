@@ -17,12 +17,12 @@
     <button class="utility" id="alerts" type="button" aria-label="Notificações" popovertarget="alertPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zm5 3h4"/></svg></button>
     <div id="alertPanel" popover>Notificações ainda indisponíveis.</div>
     <button class="profile" type="button" popovertarget="profilePanel"><img class="avatar" src="modulo-perfil.png" alt=""><span><strong>Eng. Carlos Silva</strong><small>Administrador</small></span><i aria-hidden="true"></i></button>
-    <div id="profilePanel" popover>Perfil ilustrativo da referência.</div>
+    <div id="profilePanel" popover><a href="login.html">Acesso ao Sistema</a><button type="button" id="logout" hidden>Sair</button></div>
   </div>
 </header>
 <nav id="nav" aria-label="Módulos" hidden></nav>
 <aside id="calculationNav" hidden></aside>
 <main id="page"></main>
 <footer>GERMATE v2.4.1 <span aria-hidden="true">·</span> Ambiente de demonstração <span aria-hidden="true">·</span> <button type="button" popovertarget="supportPanel">Suporte Técnico</button><div id="supportPanel" popover>Canal de suporte ainda indisponível.</div></footer>
-<script src="dados.js"></script><script src="regras.js"></script><script src="calculo.js"></script><script src="b313.js"></script><script src="app.js"></script>
+<script src="session.js"></script><script src="rbac-policy.js"></script><script src="dados.js"></script><script src="regras.js"></script><script src="calculo.js"></script><script src="b313.js"></script><script src="app.js"></script>
 </body></html>

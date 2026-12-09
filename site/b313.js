@@ -138,6 +138,12 @@ function renderWallCalculation(module) {
     '<dialog id="wallMemory"><h2>Memória de Cálculo — '+standard+'</h2><p id="memorySummary"></p><div class="grid" id="memoryRows"></div>'+
     '<form method="dialog"><button>Fechar</button></form></dialog>';
   const inputs = get('inputs');
+  if(window.germateServer){
+    get('saveMemory').hidden=!can('calculo','create');
+    get('emit').hidden=true;
+    get('exportSpec').hidden=!can('relatorios','export');
+    get('print').hidden=!can('relatorios','export');
+  }
   let selectedView = true;
   const materialOptions = process ? sortedMaterials.map(([i,name])=>[i,name==='A106-B'?'ASTM A106 Gr. B (Aço Carbono Sem Costura)':name]) :
     base.pipelineMaterials.map(([name],i)=>[i,name]).sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'));

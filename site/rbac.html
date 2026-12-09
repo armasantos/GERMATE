@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GERMATE — Perfis de Acesso e Permissões</title>
+<link rel="stylesheet" href="access.css">
+<body class="rbac">
+  <header class="rbac-header"><a class="access-brand" href="index.html#inicio"><img src="modulo-brand.png" alt=""><span><strong>GERMATE</strong><small>GERENCIADOR DE MATERIAIS</small></span></a><span id="rbacUser"></span></header>
+  <aside class="rbac-nav">
+    <h2>Administração</h2>
+    <p aria-current="page">Perfis de Acesso &amp; Permissões</p>
+    <button type="button" id="teamButton" hidden>Usuários &amp; Equipes</button>
+    <button type="button" id="auditButton" hidden>Trilha de Auditoria</button>
+    <a href="index.html#inicio">Voltar para o GERMATE</a>
+  </aside>
+  <main class="rbac-main">
+    <div class="rbac-crumb">GERMATE › Administração › <strong>Perfis de Acesso &amp; Permissões (RBAC)</strong></div>
+    <div class="rbac-heading"><div><h1>Matriz de Perfis de Acesso e Permissões (RBAC)</h1><p>Permissões por módulo, projeto e disciplina</p></div><button id="exportMatrix" type="button">Exportar Matriz</button></div>
+    <div class="role-list" id="roleList" aria-label="Perfis de acesso"></div>
+    <div class="rbac-content">
+      <section class="rbac-panel"><h2 id="roleTitle"></h2><p id="roleDescription"></p><div class="rbac-table" id="matrix"></div></section>
+      <section class="rbac-panel"><h2>Regras Críticas de Segurança &amp; Governança</h2>
+        <ul class="rules">
+          <li><strong>Bloqueio de Edição Pós-Aprovação</strong><small>Cálculo, Espec, BOM e MR aprovados ou emitidos exigem nova revisão.</small></li>
+          <li><strong>Segregação de Funções (MR × PO)</strong><small>O criador da MR vinculada não pode aprovar ou emitir a PO.</small></li>
+          <li><strong>Trilha de Auditoria</strong><small>Usuário, horário, IP e valores anterior e novo nas operações de escrita.</small></li>
+          <li><strong>Escopo por Disciplina</strong><small>Acesso conferido no contexto autenticado de empresa, projeto e disciplina.</small></li>
+        </ul>
+        <div class="role-summary"><strong>Resumo do Perfil</strong><p id="roleCount"></p><p id="roleScope"></p></div>
+      </section>
+    </div>
+    <p class="rbac-note" id="rbacStatus" role="status"></p>
+  </main>
+  <dialog id="auditDialog"><h2 id="adminDialogTitle">Trilha de Auditoria</h2><div class="rbac-table" id="auditRows"></div><form method="dialog"><button>Fechar</button></form></dialog>
+  <script src="session.js"></script><script src="rbac-policy.js"></script><script src="rbac-page.js"></script>
+</body>
+</html>

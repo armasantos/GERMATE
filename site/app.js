@@ -205,20 +205,36 @@ const homeModules = [
   [null,'tracking','Diligenciamento','Acompanhamento de entregas e prazos','Status de fornecedores'],
   [null,'site','Site','Gestão de obras e canteiros','Canteiros de obras ativos'],
   [null,'reports','Relatórios','Indicadores, métricas e exportação','Painel gerencial'],
-  [null,'admin','Administração','Usuários, permissões e configurações','Controle de acessos']
+  ['rbac.html','admin','Administração','Usuários, permissões e configurações','Controle de acessos']
 ];
+let activeSession = null;
+const cardPermissions={catalog:'catalogo',spec:'espec',math:'calculo',bom:'bom',requests:'mr',supply:'po',
+  tracking:'diligenciamento',site:'site',reports:'relatorios',admin:'admin'};
+function can(module,action='read'){
+  if(!window.germateServer)return true;
+  const key=Object.keys(germatePolicy.actions).find(letter=>germatePolicy.actions[letter]===action);
+  return Boolean(activeSession?.modules.find(entry=>entry.code===germatePolicy.codes[module])?.permissions[key==='X'?'export':key]);
+}
+async function authenticatedApi(path,options){
+  const response=await fetch(path,options);
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error || 'Operação indisponível.');
+  return data;
+}
 function home() {
   page.innerHTML = '<section class="module-intro"><h1>Selecione um Módulo</h1><p>Acesse os módulos e ferramentas do sistema</p></section><div class="module-grid">'+
-    homeModules.map(([href,art,title,desc,action])=>{
+    homeModules.filter(([,art])=>can(cardPermissions[art])).map(([href,art,title,desc,action])=>{
       const access = href==='base' ? '<span class="access">Acessar módulo</span>' : '<i aria-hidden="true"></i>';
       const content = '<img class="module-icon" src="modulo-'+art+'.png" alt=""><h2>'+title+'</h2><p>'+desc+'</p><div class="module-action"><span>'+action+'</span>'+access+'</div>';
-      return href ? '<a class="module-card" href="#'+href+'">'+content+'</a>' :
+      return href ? '<a class="module-card" href="'+(art==='admin'?href:'#'+href)+'">'+content+'</a>' :
         '<article class="module-card unavailable" aria-disabled="true" title="Módulo indisponível">'+content+'</article>';
     }).join('')+'</div>';
 }
 function route() {
   const selected = modules.find(m=>m[0]===location.hash.slice(1));
   const id = selected?.[0] || (['#calculo','#historico'].includes(location.hash) ? location.hash.slice(1) : 'inicio');
+  const required = id==='base'?'catalogo':id==='pressao'?'espec':id==='inicio'?null:'calculo';
+  if(required && !can(required)){location.hash='inicio';return;}
   const inCalculation = id!=='inicio' && id!=='base';
   document.body.classList.toggle('home', id==='inicio');
   document.body.classList.toggle('calculation', inCalculation);
@@ -255,5 +271,21 @@ get('calcSearchForm').onsubmit = event => {
   } else if (tool) location.hash = tool[0];
   else window.alert('Nenhuma memória ou norma encontrada.');
 };
-window.addEventListener('hashchange',route);
-route();
+async function startPortal(){
+  if(window.germateServer){
+    try{
+      activeSession=await authenticatedApi('/auth/session');
+      document.querySelector('.profile strong').textContent=activeSession.user.name;
+      document.querySelector('.profile small').textContent=activeSession.context.role.code;
+      get('logout').hidden=false;
+      get('logout').onclick=async()=>{
+        try{await authenticatedApi('/auth/logout',{method:'POST'});location.assign('login.html');}
+        catch(error){window.alert(error.message);}
+      };
+      if(can('calculo'))await refreshMemories();
+    }catch{location.assign('login.html');return;}
+  }
+  window.addEventListener('hashchange',route);
+  route();
+}
+startPortal();

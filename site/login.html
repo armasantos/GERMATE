@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GERMATE — Acesso ao Sistema</title>
+<link rel="stylesheet" href="access.css">
+<body class="login">
+  <div class="login-tools"><button type="button" popovertarget="language">◎ PT</button><div id="language" popover>Português (Brasil)</div><button type="button" popovertarget="support">Suporte Técnico</button><div id="support" popover>Contate o administrador de acesso da sua organização.</div></div>
+  <main class="login-card">
+    <div class="access-brand"><img src="modulo-brand.png" alt=""><span><strong>GERMATE</strong><small>GERENCIADOR DE MATERIAIS</small></span></div>
+    <h1>Acesso ao Sistema</h1>
+    <p class="lead">Gestão Integrada de Materiais &amp; Dimensionamento de Engenharia</p>
+    <form id="loginForm">
+      <label>E-mail Corporativo ou Matrícula<input id="identifier" placeholder="usuario@empresa.com.br" autocomplete="username" required maxlength="254" disabled></label>
+      <label for="password">Senha</label>
+      <div class="password-field"><input id="password" type="password" autocomplete="current-password" required maxlength="256" disabled><button id="showPassword" type="button" aria-label="Mostrar senha" disabled>Mostrar</button></div>
+      <fieldset hidden disabled id="contextFields">
+        <label>Empresa / Tenant<select id="tenant" required></select></label>
+        <label>Projeto / Contrato<select id="project" required></select></label>
+        <label>Disciplina<select id="discipline" required></select></label>
+        <label>Perfil<select id="role" required></select></label>
+      </fieldset>
+      <div class="login-options"><label><input id="remember" type="checkbox" disabled> Lembrar meu acesso</label><button class="text-button" type="button" popovertarget="reset">Esqueci minha senha</button></div>
+      <button class="access-primary" id="enter" disabled>Entrar no Sistema</button>
+    </form>
+    <div class="login-divider">ou acesse com as credenciais da empresa</div>
+    <button class="login-sso" type="button" popovertarget="sso">Entrar com SSO Corporativo (Microsoft / Google)</button>
+    <div id="reset" popover>Solicite a redefinição da senha ao administrador.</div>
+    <div id="sso" popover>SSO corporativo aguarda configuração do provedor.</div>
+    <p id="loginStatus" role="status">Demonstração pública. A autenticação requer o servidor GERMATE.</p>
+    <a id="demoLink" href="index.html#inicio">Abrir demonstração</a>
+  </main>
+  <footer>© 2026 GERMATE. Todos os direitos reservados.</footer>
+  <script src="session.js"></script><script src="login.js"></script>
+</body>
+</html>
