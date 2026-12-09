@@ -48,14 +48,19 @@ function renderWallCalculation(module) {
   const process = module==='b313';
   const gas = module==='b318';
   const terrestrial = module==='nbr15280';
-  const compactPipeline = gas || terrestrial;
+  const distribution = module==='nbr12712';
+  const locational = gas || distribution;
+  const compactPipeline = locational || terrestrial;
   const standard = modules.find(([id])=>id===module)[1];
   const subtitle = gas ? 'dutos de transporte e distribuição de gás' :
-    terrestrial ? 'dutos terrestres conforme a ABNT NBR 15280-1' : 'dutos de transporte de líquidos (oleodutos e adutoras)';
+    terrestrial ? 'dutos terrestres conforme a ABNT NBR 15280-1' :
+    distribution ? 'redes de distribuição de gás conforme a ABNT NBR 12712' : 'dutos de transporte de líquidos (oleodutos e adutoras)';
   const reference = process ? 'Process Piping (Ed. 2024)' :
     gas ? 'Gas Transmission &amp; Distribution Piping Systems' :
-    terrestrial ? 'Dutos Terrestres — Projeto' : 'Pipeline Transportation Systems';
-  const locationClasses = [
+    terrestrial ? 'Dutos Terrestres — Projeto' : distribution ? 'Redes de Distribuição de Gás — Projeto' : 'Pipeline Transportation Systems';
+  const locationClasses = distribution ? [
+    ['1',0.72,'Classe 1'], ['2',0.60,'Classe 2'], ['3',0.50,'Classe 3'], ['4',0.40,'Classe 4']
+  ] : [
     ['1-1',0.80,'Classe 1 · Divisão 1'],
     ['1-2',0.72,'Classe 1 · Divisão 2'],
     ['2',0.60,'Classe 2'],
@@ -89,21 +94,23 @@ function renderWallCalculation(module) {
     '<label>Fator de Junta (E)<output id="joint313">—</output></label>'+
     num('Fator Red. Junta Soldada (W)','w',1,0.000001,1)+
     '<label>Coeficiente (Y)<output id="coef313">—</output></label>' :
-    '<label>Material (Norma '+(terrestrial?'API / ABNT':'API')+')<select id="material"></select></label>'+
+    '<label>Material (Norma '+(terrestrial || distribution?'API / ABNT':'API')+')<select id="material"></select></label>'+
     num('Tensão Mínima de Escoamento SMYS (MPa)','smys',gas?413.68:358.53,0.000001)+
-    (gas?'<label>Classe de Locação / Fator de Projeto (F)<select id="locationClass"></select></label>':
+    (locational?'<label>Classe de Locação / Fator de Projeto (F)<select id="locationClass"></select></label>'+
+      (distribution?num('Fator de Junta (E)','e',1,0.000001,1):''):
       terrestrial?num('Fator de Junta (E)','e',1,0.000001,1):
       num('Fator de Projeto (F)','f',0.72,0.000001,1)+num('Fator de Junta (E)','e',1,0.000001,1))+
-    (compactPipeline?num('Fator de Temperatura (T)','derate',1,0.000001,1):''))+'</div>'+
-    '<div class="wall-fields wall-service"><label>Pressão de Projeto (P)<span class="pressure-input"><input id="p" required type="number" step="any" min="0" value="'+(process?53:gas?98.5:terrestrial?72:85.6)+'">'+
+    (gas || terrestrial?num('Fator de Temperatura (T)','derate',1,0.000001,1):''))+'</div>'+
+    '<div class="wall-fields wall-service"><label>Pressão de Projeto (P)<span class="pressure-input"><input id="p" required type="number" step="any" min="0" value="'+(process?53:gas?98.5:terrestrial?72:distribution?35:85.6)+'">'+
     '<select id="unit" aria-label="Unidade de pressão"><option>kgf/cm²</option><option>bar</option><option>MPa</option><option>psi</option></select></span></label>'+
-    num('Temperatura de Projeto (°C)','temperature',process?150:gas?50:terrestrial?55:60,-273.15)+num('Corrosão (mm)','c',process?3:1.5)+
+    num('Temperatura de Projeto (°C)','temperature',process?150:gas?50:terrestrial?55:distribution?40:60,-273.15)+num('Corrosão (mm)','c',process?3:1.5)+
     num('Tolerância Fabr. (%)','tol',12.5,0,99.99)+(process?num('Rosca / Escavação (mm)','groove',0):'')+
     '<button type="submit" class="wall-primary">＋ Calcular Todos os DNs</button>'+
     (compactPipeline?'<details class="wall-factors"><summary>'+ (terrestrial?'Fator F':'Outros fatores')+'</summary>':'</div>')+
     (!compactPipeline&&!process?'<details class="wall-factors"><summary>Condições de cálculo</summary>':'')+
     (process?'':
-    (gas?num('Fator de Junta (E)','e',1,0.000001,1)+'<div id="customDesignFactor">'+num('Fator de Projeto (F) informado','f',0.60,0.000001,1)+'</div>':
+    (locational?(distribution?num('Fator de temperatura (T)','derate',1,0.000001,1):num('Fator de Junta (E)','e',1,0.000001,1))+
+      '<div id="customDesignFactor">'+num('Fator de Projeto (F) informado','f',distribution?0.50:0.60,0.000001,1)+'</div>':
       terrestrial?num('Fator de Projeto (F)','f',0.72,0.000001,1):
       num('Fator de temperatura (T)','derate',1,0.000001,1))+
     (compactPipeline?'<p>Informe T conforme o trecho e a temperatura de projeto.</p>':'')+
@@ -135,7 +142,7 @@ function renderWallCalculation(module) {
   const materialOptions = process ? sortedMaterials.map(([i,name])=>[i,name==='A106-B'?'ASTM A106 Gr. B (Aço Carbono Sem Costura)':name]) :
     base.pipelineMaterials.map(([name],i)=>[i,name]).sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'));
   const initialMaterial = process ? base.materials.findIndex(m=>m[0]==='A106-B') :
-    base.pipelineMaterials.findIndex(([name])=>name===(gas?'API 5L X60':'API 5L X52'));
+    base.pipelineMaterials.findIndex(([name])=>name===(gas?'API 5L X60':distribution?'API 5L Gr. B':'API 5L X52'));
   options(get('material'),materialOptions,materialOptions.some(([i])=>String(i)===String(previous.material))?previous.material:initialMaterial);
   const value = key=>get(key).valueAsNumber;
   const material = ()=>(process?base.materials:base.pipelineMaterials)[get('material').value];
@@ -145,14 +152,14 @@ function renderWallCalculation(module) {
     else get('smys').value=m[1].toFixed(3);
   }
   setMaterialDefaults();
-  if(gas){
+  if(locational){
     const savedClass=locationClasses.find(([,f])=>f===Number(previous.f))?.[0];
     options(get('locationClass'),[...locationClasses.map(([key,f,label])=>[key,label+' — F = '+format(f)]),['custom','F informado']],
-      previous.locationClass ?? (previous.f==null?'2':savedClass ?? 'custom'));
+      previous.locationClass ?? (previous.f==null?(distribution?'3':'2'):savedClass ?? 'custom'));
   }
-  const fields=['material','p','unit','temperature','c','tol',...(process?['groove','w']:['smys','f','e','derate']),...(gas?['locationClass']:[])];
+  const fields=['material','p','unit','temperature','c','tol',...(process?['groove','w']:['smys','f','e','derate']),...(locational?['locationClass']:[])];
   for (const key of fields.slice(1)) if (previous[key]!=null) get(key).value=previous[key];
-  if(gas && get('locationClass').value==='custom') get('customDesignFactor').closest('details').open=true;
+  if(locational && get('locationClass').value==='custom') get('customDesignFactor').closest('details').open=true;
 
   function useRow(size) {
     activeSize=size;
@@ -167,8 +174,8 @@ function renderWallCalculation(module) {
   const headers=['✓','DN (NPS)','Diâm. Ext. D (mm)','Fator E',process?'Fator W':'Fator F','Esp. Pressão t (mm)','Esp. Mín. Req. tₘ (mm)','Esp. c/ Tol. T (mm)',process?'Schedule Selecionado':'Schedule / Espessura','Esp. Com. Tf (mm)','Esp. Com. Tf (in)','Status'];
   function run() {
     const m=material(), temp=value('temperature');
-    const location = gas ? locationClasses.find(([id])=>id===get('locationClass').value) : null;
-    if(gas){
+    const location = locational ? locationClasses.find(([id])=>id===get('locationClass').value) : null;
+    if(locational){
       get('customDesignFactor').hidden=Boolean(location);
       get('f').disabled=Boolean(location);
       if(location) get('f').value=location[1];
@@ -257,7 +264,7 @@ function renderWallCalculation(module) {
     setTimeout(()=>URL.revokeObjectURL(source),1000);
   }
   get('material').onchange=setMaterialDefaults;
-  if(gas) get('locationClass').onchange=()=>{
+  if(locational) get('locationClass').onchange=()=>{
     if(get('locationClass').value==='custom') get('customDesignFactor').closest('details').open=true;
   };
   inputs.onchange=run;
