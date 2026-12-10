@@ -252,7 +252,7 @@ function route() {
   else if (id==='base') catalog();
   else if(id==='cadastro')renderCatalogRegistry();
   else if (id==='pressao') page.innerHTML='<h1>Pressão máxima admissível</h1><p class="intro">Tubulação × Flange · Comparação por bitola e temperatura</p>'+
-    '<p><a class="primary" href="pressao.html">Abrir calculadora em página inteira</a></p><iframe src="pressao.html" title="Pressão máxima admissível — Tubulação × Flange"></iframe>';
+    '<p><a class="primary" href="pressao.html?v=2">Abrir calculadora em página inteira</a></p><iframe src="pressao.html?v=2" title="Pressão máxima admissível — Tubulação × Flange"></iframe>';
   else if (wallCalculation) renderWallCalculation(id);
   else if (tool) renderEngineeringScreen(id);
   else if (operational) renderOperationalScreen(id);
