@@ -280,6 +280,7 @@ function serve({db,secret,origin,secure}) {
       if(file==='session.js')return res.writeHead(200,{'Content-Type':types['.js']}).end('window.germateServer = true;');
       if(file==='rbac.html')await authorize(req,'admin','read');
       if(file==='pressao.html')await authorize(req,'espec','read');
+      if(file==='pressao-dados.js')await authorize(req,'espec','read');
       if(file==='index.html'){
         try{await authorize(req);}catch(error){
           if(error.status!==401)throw error;

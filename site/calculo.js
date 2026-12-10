@@ -55,7 +55,7 @@ function renderCalculationNav(id) {
     ['nbr12712','ABNT NBR 12712 — Redes de Distribuição de Gás'],
     ['pressao','Pressão Máxima Admissível (Tubulação × Flange)']].filter(([key])=>key==='pressao'?can('espec'):can('calculo')).map(([key,title])=>
       '<a href="#'+key+'"'+(key===id?' aria-current="page"':'')+'>'+title+
-      (key===id && ['b313','b314','b318','nbr15280','nbr12712'].includes(key)?'<strong class="calc-active-badge" aria-hidden="true">ACTIVE</strong>':'')+'</a>').join('')+
+      (key===id && ['b313','b314','b318','nbr15280','nbr12712','pressao'].includes(key)?'<strong class="calc-active-badge" aria-hidden="true">ACTIVE</strong>':'')+'</a>').join('')+
     '<span>Vão Livre Máximo / Span de Tubulações</span><span>Flexibilidade, Dilatação &amp; Cargas Térmicas</span><span>Perda de Carga / Hidráulica</span></div></details>'+
     '<details><summary>Vasos de Pressão (ASME VIII)</summary><p>Módulo indisponível.</p></details>'+
     (can('espec')?'<details><summary>Flanges e Conexões</summary><a href="#pressao">Tubulação × Flange</a></details>':'')+
@@ -74,7 +74,7 @@ function calculationDashboard(historyOnly) {
     (historyOnly?'Abra uma memória salva.':'Selecione uma norma, procedimento ou critério de cálculo para iniciar o dimensionamento técnico e verificação de espessuras, vãos e pressões admissíveis conforme normas nacionais e internacionais.')+
     '</p></div><div class="calc-actions">'+(can('calculo','create')?'<a class="primary" href="#b313"><span aria-hidden="true">＋</span> Nova Memória de Cálculo</a>':'')+
     '<a href="#historico"><span aria-hidden="true">↶</span> Acessar Histórico</a>'+
-    (can('espec')?'<a href="pressao.html#catalog"><span aria-hidden="true">⚙</span> Configurações de SPEC</a>':'')+'</div></div>'+
+    (can('espec')?'<a href="?catalog=1#pressao"><span aria-hidden="true">⚙</span> Configurações de SPEC</a>':'')+'</div></div>'+
     (historyOnly?'':'<div class="calc-stats"><div><img src="painel-memorias.png" alt=""><section>Memórias Salvas<strong>'+records.length+'</strong><small>'+(window.germateServer?'No contexto atual':'Neste navegador')+'</small></section></div>'+
     '<div><img src="painel-normas.png" alt=""><section>Normas Ativas<strong>6 Normas (ASME / ABNT)</strong></section></div>'+
     '<div><img src="painel-spec.png" alt=""><section>Verificações Ativas de SPEC<strong>Tubulação × Flange</strong></section></div></div>'+
