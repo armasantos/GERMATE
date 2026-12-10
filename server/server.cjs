@@ -8,8 +8,15 @@ const {modules,roles,actions,codes} = require(path.join(site,'rbac-policy.js'));
 const {hashPassword,verifyPassword,signSession,readSession,checkPermission,context,ttl} = require('./auth.cjs');
 const {loadDataset,sections}=require('./normative.cjs');
 const {verifyCalculation,digest}=require('./calculation-verification.cjs');
+const {matrix,validMatrix}=require('./rbac-admin.cjs');
 const {nestedDiff}=require('./audit-diff.cjs');
-const protectedModules = new Set(['calculo','espec','bom','mr']);
+const {sqliteDetailTriggers}=require('./engineering-immutability.cjs');
+const {databaseSchema}=require('./engineering-schema.cjs');
+const {writeDetails,readDetails,fromModule,sourceModules}=require('./engineering-records.cjs');
+const {catalogResource}=require('./catalog.cjs');
+const {adminResource}=require('./admin-operations.cjs');
+const {sqliteGovernance,prefixes,nextDocumentTitle,delegator,purchaseStep}=require('./governance-extra.cjs');
+const protectedModules = new Set(['calculo','espec','bom','mr','po']);
 const roleModules = new Map(modules.map(([id])=>[id,new Set(Object.values(actions))]));
 const approved = record => ['APROVADO','EMITIDO'].includes(record.status);
 const fields = 'tenant_id=? AND project_id=? AND discipline_id=?';
@@ -24,8 +31,14 @@ const fail = (status,message,code)=>{throw new ResponseError(status,message,code
 
 async function seed(db) {
   await transaction(db,async tx=>{
+    for(const [module] of modules)for(const action of Object.values(actions)){
+      await tx.prepare('INSERT OR IGNORE INTO permissions VALUES (?,?,?)').run(module+':'+action,module,action);
+    }
     for(const [role,label,grants] of roles){
       await tx.prepare('INSERT OR IGNORE INTO roles VALUES (?,?)').run(role,label);
+      const defaultScope=['ADMIN_SISTEMA','COORD_ENGENHARIA'].includes(role)?'ALL_DISCIPLINES':'OWN_DISCIPLINE_ONLY';
+      await tx.prepare('INSERT OR IGNORE INTO role_scope VALUES (?,?)').run(role,defaultScope);
+      if(await tx.prepare('SELECT 1 FROM role_configured WHERE role_id=?').get(role))continue;
       for(const [i,letters] of grants.split(' ').entries()){
         for(const letter of letters.replace('-','')){
           const module=modules[i][0], action=actions[letter], id=module+':'+action;
@@ -44,6 +57,13 @@ async function initDb(file) {
     conn.exec("ALTER TABLE records ADD COLUMN created_at TEXT NOT NULL DEFAULT ''");
   if(!conn.prepare('PRAGMA table_info(records)').all().some(column=>column.name==='approved_by'))
     conn.exec('ALTER TABLE records ADD COLUMN approved_by TEXT REFERENCES users(id)');
+  conn.exec(databaseSchema());
+  conn.exec(sqliteDetailTriggers());
+  for(const table of ['taxonomy_groups','taxonomy_parts','commodity_codes','ident_codes']){
+    if(!conn.prepare('PRAGMA table_info('+table+')').all().some(row=>row.name==='tenant_id'))
+      conn.exec('ALTER TABLE '+table+' ADD COLUMN tenant_id TEXT REFERENCES tenants(id)');
+  }
+  sqliteGovernance(conn);
   const auditColumns=conn.prepare('PRAGMA table_info(audit_logs)').all().map(column=>column.name);
   if(!auditColumns.includes('user_agent'))conn.exec('ALTER TABLE audit_logs ADD COLUMN user_agent TEXT');
   if(!auditColumns.includes('changed_fields'))conn.exec('ALTER TABLE audit_logs ADD COLUMN changed_fields TEXT');
@@ -72,6 +92,10 @@ async function provision(db,account) {
     await tx.prepare('INSERT OR IGNORE INTO tenants VALUES (?,?)').run(tenant_id,tenant_id);
     await tx.prepare('INSERT OR IGNORE INTO projects VALUES (?,?,?)').run(project_id,tenant_id,project_id);
     await tx.prepare('INSERT OR IGNORE INTO disciplines VALUES (?,?,?,?)').run(discipline_id,tenant_id,project_id,discipline_id);
+    if(discipline_id==='ALL'){
+      if(!await tx.prepare("SELECT 1 FROM role_scope WHERE role_id=? AND scope='ALL_DISCIPLINES'").get(role_id))throw Error('Perfil restrito à disciplina.');
+      await tx.prepare("UPDATE disciplines SET name='Todas as Disciplinas' WHERE tenant_id=? AND project_id=? AND id='ALL'").run(tenant_id,project_id);
+    }
     const existing=await tx.prepare('SELECT id,registration FROM users WHERE lower(email)=lower(?)').get(email);
     if(await tx.prepare('SELECT 1 FROM users WHERE (lower(email)=lower(?) OR lower(registration)=lower(?)) AND id<>?').get(registration,email,existing?.id || ''))
       throw Error('Identificador de acesso já vinculado a outra conta.');
@@ -90,13 +114,16 @@ async function portal(db,claims,user){
   const discipline=await db.prepare('SELECT id,name FROM disciplines WHERE tenant_id=? AND project_id=? AND id=?').get(tenantId,projectId,disciplineId);
   return {
     user:{id:user.id,name:user.name,email:user.email,employeeCode:user.registration,preferredLang:'PT',mfaVerified:false},
+    delegatedApprovalModules:(await db.prepare(`SELECT DISTINCT module FROM approval_delegations
+      WHERE tenant_id=? AND project_id=? AND (?='ALL' OR discipline_id=?) AND delegate_id=? AND revoked=0 AND starts_at<=? AND ends_at>?`)
+      .all(tenantId,projectId,disciplineId,disciplineId,user.id,new Date().toISOString(),new Date().toISOString())).map(row=>row.module),
     context:{tenantId,project:{...project,code:project.id},discipline:{...discipline,code:discipline.id},
       role:{code:claims.role_id,name:roles.find(([id])=>id===claims.role_id)[1],
         governance:{blockEditAfterApprove:true,enforceSodMrPo:true,auditTrailEnabled:true}}},
     modules:await Promise.all(modules.map(async ([id,label,route])=>{
       const permissions=Object.fromEntries(await Promise.all(Object.entries(actions).map(async ([letter,action])=>[letter==='X'?'export':letter,await grants(id,action)])));
       return {code:codes[id],label,route:route||null,enabled:permissions.R,permissions,
-        disciplineScope:'OWN_DISCIPLINE_ONLY'};
+        disciplineScope:claims.discipline_id==='ALL'?'ALL_DISCIPLINES':'OWN_DISCIPLINE_ONLY'};
     }))
   };
 }
@@ -137,14 +164,17 @@ function serve({db,secret,origin,secure,dataset=loadDataset()}) {
       .get(claims.jti,claims.sub,...context(claims),claims.role_id,Math.floor(Date.now()/1000));
     const user=await connection.prepare('SELECT id,name,email,registration FROM users WHERE id=? AND enabled=1').get(claims.sub);
       if(!session||!user)fail(401,'Sessão revogada.');
+    if(claims.discipline_id==='ALL'&&!await connection.prepare("SELECT 1 FROM role_scope WHERE role_id=? AND scope='ALL_DISCIPLINES'").get(claims.role_id))fail(403,'O perfil exige disciplina específica.');
     if(module&&!(await checkPermission(module,action)(connection,claims)))fail(403,'Permissão insuficiente para este contexto.');
     return {claims,user};
   }
   function json(res,status,data){
     res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data));
   }
+  const recordScope=claims=>claims.discipline_id==='ALL'?['tenant_id=? AND project_id=?',[claims.tenant_id,claims.project_id]]:[fields,context(claims)];
   async function lookup(id,module,claims,connection=db){
-    const row=await connection.prepare('SELECT * FROM records WHERE id=? AND module=? AND deleted=0 AND '+fields).get(id,module,...context(claims));
+    const [condition,params]=recordScope(claims);
+    const row=await connection.prepare('SELECT * FROM '+fromModule(module)+' WHERE id=? AND module=? AND deleted=0 AND '+condition).get(id,module,...params);
     if(!row)fail(404,'Registro indisponível neste contexto.');
     return row;
   }
@@ -167,31 +197,23 @@ function serve({db,secret,origin,secure,dataset=loadDataset()}) {
     const action=req.method==='GET'&&!operation?'read':req.method==='POST'?(operation==='revise'||!id?'create':operation?'approve':null):
       id&&!operation&&['PATCH','PUT'].includes(req.method)?'update':id&&!operation&&req.method==='DELETE'?'delete':null;
     if(!action)fail(405,'Operação indisponível.');
-    const {claims}=await authorize(req,module,action);
+    const {claims}=await authorize(req,module,action==='approve'?'read':action);
+    const storage=fromModule(module);
     if(action==='read'){
-      if(id)return json(res,200,snapshot(await lookup(id,module,claims)));
-      const records=await db.prepare('SELECT * FROM records WHERE '+fields+' AND module=? AND deleted=0 ORDER BY created_at DESC,id DESC LIMIT 500').all(...context(claims),module);
+      if(id){const row=await lookup(id,module,claims);return json(res,200,{...snapshot(row),...await readDetails(db,row)});}
+      const [condition,params]=recordScope(claims);
+      const records=await db.prepare('SELECT * FROM '+storage+' WHERE '+condition+' AND module=? AND deleted=0 ORDER BY created_at DESC,id DESC LIMIT 500').all(...params,module);
       return json(res,200,{records:records.map(snapshot)});
     }
     const body=(action==='update'||(action==='create'&&!id))?await readJson(req):null;
     const userAgent=req.headers['user-agent'];
     const record=await transaction(db,async tx=>{
-      await authorize(req,module,action,tx);
+      await authorize(req,module,action==='approve'?'read':action,tx);
       const before=id?await lookup(id,module,claims,tx):null;
       const newId=(action==='create')?randomUUID():id;
-      let mr;
+      let mr, delegatedBy, financial;
       let verified;
-      if(module==='calculo' && (action==='approve'||action==='update'||(action==='create'&&!before))){
-        if(before&&approved(before))fail(409,'Registro finalizado. Use Nova Revisão.');
-        const payload=action==='approve'?JSON.parse(before.data):JSON.parse(documentInput(body)[1]);
-        verified=verifyCalculation(dataset,payload,claims.sub);
-        if(verified.error){
-          if(verified.status===422)await audit(claims,ip,module,'CALCULATION_MISMATCH',id??null,before,{data:JSON.stringify({
-            operation:operation||action,reason:verified.error,submittedHash:digest(payload),normativeDatasetVersion:dataset.normativeDatasetVersion
-          })},tx,userAgent);
-          return {verificationError:verified};
-        }
-      }
+      let payload;
       if(module==='po' && (action==='create' || action==='approve')){
         const mrId=before?.mr_id ?? body?.mr_id;
         if(typeof mrId!=='string')fail(400,'Informe a MR vinculada.');
@@ -202,31 +224,85 @@ function serve({db,secret,origin,secure,dataset=loadDataset()}) {
         ).get(mr.id);
         const approver=mr.approved_by || historicalApprover?.user_id;
         if(!approver)fail(409,'Não foi possível confirmar quem aprovou a MR vinculada.');
-        if(mr.created_by===claims.sub || approver===claims.sub){
+        mr.forbiddenApprovers=[mr.created_by,approver,JSON.parse(mr.data).delegatedBy].filter(Boolean);
+        if(mr.forbiddenApprovers.includes(claims.sub)){
           await audit(claims,ip,module,'SOD_BLOCKED',id??mr.id,null,{data:JSON.stringify({mr_id:mr.id,operation:operation||action})},tx,userAgent);
           return null;
         }
       }
-      if(action==='create'){
-        if(before && (!protectedModules.has(module)||!approved(before)))fail(409,'Nova revisão exige registro aprovado ou emitido.');
-        if(before && await tx.prepare('SELECT 1 FROM records WHERE previous_id=?').get(before.id))fail(409,'Já existe revisão desse registro.');
-        const [title,data]=before?[before.title,before.data]:documentInput(body);
-        await tx.prepare(`INSERT INTO records(id,tenant_id,project_id,discipline_id,module,title,data,status,created_by,revision,previous_id,mr_id)
-          VALUES (?,?,?,?,?,?,?,'RASCUNHO',?,?,?,?)`).run(newId,...context(claims),module,title,verified?JSON.stringify(verified.data):data,claims.sub,(before?.revision||0)+1,before?.id||null,mr?.id??null);
-      }else if(action==='approve'){
-        if(module==='mr' && claims.role_id==='COMPRADOR_SUPRIMENTOS')fail(403,'Aprovação de MR pertence à engenharia.');
-        const next=operation==='issue'?'EMITIDO':'APROVADO';
+      if(action==='approve'){
+        const direct=await checkPermission(module,'approve')(tx,claims);
+        const candidate={...before,forbiddenApprovers:mr?.forbiddenApprovers};
+        const principal=await delegator(tx,claims,candidate,module,checkPermission);
+        if(!direct&&!principal)fail(403,'Permissão insuficiente para aprovar.');
+        delegatedBy=direct?null:principal;
         if(approved(before))fail(409,'Registro já aprovado ou emitido.');
-        await tx.prepare('UPDATE records SET status=?,approved_by=?,data=? WHERE id=?').run(next,claims.sub,verified?JSON.stringify(verified.data):before.data,id);
-      }else{
-        if(protectedModules.has(module)&&approved(before))fail(409,'Registro finalizado. Use Nova Revisão.');
-        if(action==='delete')await tx.prepare('UPDATE records SET deleted=1 WHERE id=?').run(id);
-        else{
-          const [title,data]=documentInput(body);
-          await tx.prepare('UPDATE records SET title=?,data=? WHERE id=?').run(title,verified?JSON.stringify(verified.data):data,id);
+        if(module==='po'){
+          financial=await purchaseStep(tx,before,delegatedBy??claims.sub);
+          if(financial.error&&direct&&principal){
+            financial=await purchaseStep(tx,before,principal);
+            if(!financial.error)delegatedBy=principal;
+          }
+          if(financial.error)fail(403,financial.error);
+          if(!financial.complete){
+            await audit(claims,ip,module,'APPROVAL_STEP',id,before,{...before,data:JSON.stringify({
+              ...JSON.parse(before.data),financialLevel:financial.level,delegatedBy
+            })},tx,userAgent);
+            return {...before,approvalPending:true};
+          }
         }
       }
-      const after=await tx.prepare('SELECT * FROM records WHERE id=?').get(newId);
+      if(module==='calculo' && (action==='approve'||action==='update'||(action==='create'&&!before))){
+        if(before&&approved(before))fail(409,'Registro finalizado. Use Nova Revisão.');
+        payload=action==='approve'?JSON.parse(before.data):JSON.parse(documentInput(body)[1]);
+        verified=verifyCalculation(dataset,payload,claims.sub);
+        if(verified.error){
+          if(verified.status===422)await audit(claims,ip,module,'CALCULATION_MISMATCH',id??null,before,{data:JSON.stringify({
+            operation:operation||action,reason:verified.error,submittedHash:digest(payload),normativeDatasetVersion:dataset.normativeDatasetVersion
+          })},tx,userAgent);
+          return {verificationError:verified};
+        }
+      }
+      if(action==='create'){
+        if(body?.source_id&&typeof body.source_id!=='string')fail(422,'Informe um documento de origem válido.');
+        const sourceDocument=body?.source_id&&Object.hasOwn(sourceModules,module)&&module!=='po'?await lookup(body.source_id,sourceModules[module],claims,tx):null;
+        const discipline=before?.discipline_id??mr?.discipline_id??sourceDocument?.discipline_id??body?.discipline_id??claims.discipline_id;
+        if(discipline==='ALL'||(claims.discipline_id!=='ALL'&&discipline!==claims.discipline_id)||
+          !await tx.prepare('SELECT 1 FROM disciplines WHERE tenant_id=? AND project_id=? AND id=?').get(claims.tenant_id,claims.project_id,discipline))
+          fail(422,'Selecione a disciplina do registro.');
+        if(before && (module==='po'||!protectedModules.has(module)||!approved(before)))fail(409,'Nova revisão exige registro aprovado ou emitido.');
+        if(before && await tx.prepare('SELECT 1 FROM '+storage+' WHERE previous_id=?').get(before.id))fail(409,'Já existe revisão desse registro.');
+        const [provided,data]=before?[before.title,before.data]:documentInput(body);
+        const title=!before&&body.auto_number===true&&Object.hasOwn(prefixes,module)?await nextDocumentTitle(tx,claims,module,discipline):provided;
+        const source=before?.source_id??mr?.id??body?.source_id??null;
+        if(source&&Object.hasOwn(sourceModules,module)){
+          const parent=await lookup(source,sourceModules[module],claims,tx);
+          if(parent.discipline_id!==discipline||!approved(parent))fail(409,'Documento de origem indisponível nesta disciplina.');
+        }
+        const cols='id,tenant_id,project_id,discipline_id,module,title,data,status,created_by,revision,previous_id,mr_id';
+        const values=[newId,claims.tenant_id,claims.project_id,discipline,module,title,verified?JSON.stringify(verified.data):data,claims.sub,(before?.revision||0)+1,before?.id||null,mr?.id??null];
+        if(storage==='records')await tx.prepare(`INSERT INTO records(${cols}) VALUES (?,?,?,?,?,?,?,'RASCUNHO',?,?,?,?)`).run(...values);
+        else{
+          await tx.prepare(`INSERT INTO ${storage}(${cols},source_id) VALUES (?,?,?,?,?,?,?,'RASCUNHO',?,?,?,?,?)`).run(...values,source);
+          await writeDetails(tx,{id:newId,module,source_id:source,discipline_id:discipline,tenant_id:claims.tenant_id,project_id:claims.project_id},
+            verified?.data??JSON.parse(data),dataset,(key,type)=>lookup(key,type,claims,tx),fail);
+        }
+      }else if(action==='approve'){
+        if(module==='mr' && claims.role_id==='COMPRADOR_SUPRIMENTOS'&&!delegatedBy)fail(403,'Aprovação de MR pertence à engenharia.');
+        const next=operation==='issue'?'EMITIDO':'APROVADO';
+        if(approved(before))fail(409,'Registro já aprovado ou emitido.');
+        await tx.prepare('UPDATE '+storage+' SET status=?,approved_by=?,data=? WHERE id=?').run(next,claims.sub,JSON.stringify({...verified?.data??JSON.parse(before.data),...(delegatedBy?{delegatedBy}:{}),...(financial?.level?{financialLevel:financial.level}:{})}),id);
+      }else{
+        if(protectedModules.has(module)&&approved(before))fail(409,'Registro finalizado. Use Nova Revisão.');
+        if(module==='po'&&await tx.prepare('SELECT 1 FROM purchase_approval_steps WHERE purchase_order_id=?').get(id))fail(409,'PO em aprovação. Finalize as alçadas antes de editar.');
+        if(action==='delete')await tx.prepare('UPDATE '+storage+' SET deleted=1 WHERE id=?').run(id);
+        else{
+          const [title,data]=documentInput(body);
+          if(storage!=='records')await writeDetails(tx,before,verified?.data??JSON.parse(data),dataset,(key,type)=>lookup(key,type,claims,tx),fail);
+          await tx.prepare('UPDATE '+storage+' SET title=?,data=? WHERE id=?').run(title,verified?JSON.stringify(verified.data):data,id);
+        }
+      }
+      const after=await tx.prepare('SELECT * FROM '+storage+' WHERE id=?').get(newId);
       await audit(claims,ip,module,operation||action,newId,before,after,tx,userAgent);
       return after;
     });
@@ -246,7 +322,7 @@ function serve({db,secret,origin,secure,dataset=loadDataset()}) {
     const user=await db.prepare('SELECT * FROM users WHERE lower(email)=lower(?) OR lower(registration)=lower(?)').get(identifier.trim(),identifier.trim());
     if(!(await verifyPassword(password,user?.password_hash||invalidHash))||!user?.enabled)fail(401,'Credenciais inválidas.');
     const memberships=await db.prepare(`SELECT tenant_id,project_id,discipline_id,role_id FROM user_project_access
-      WHERE user_id=? ORDER BY tenant_id,project_id,discipline_id,role_id`).all(user.id);
+      WHERE user_id=? AND (discipline_id<>'ALL' OR role_id IN (SELECT role_id FROM role_scope WHERE scope='ALL_DISCIPLINES')) ORDER BY tenant_id,project_id,discipline_id,role_id`).all(user.id);
     const match=memberships.find(row=>Object.keys(row).every(k=>row[k]===body[k]));
     if(!match){
       if(!memberships.length)fail(403,'A conta não tem contexto ativo.');
@@ -302,6 +378,19 @@ function serve({db,secret,origin,secure,dataset=loadDataset()}) {
         const data=Object.fromEntries(sections[part].map(key=>[key,dataset[key]]));
         return json(res,200,{...data,normativeDatasetVersion:dataset.normativeDatasetVersion});
       }
+      if(req.method==='GET'&&pathname==='/api/v1/engineering/approved-calculations'){
+        const {claims}=await authorize(req,'espec','create');
+        const [condition,params]=recordScope(claims);
+        const records=await db.prepare("SELECT id,title,discipline_id FROM calc_memories WHERE "+condition+
+          " AND deleted=0 AND status IN ('APROVADO','EMITIDO') AND EXISTS (SELECT 1 FROM calc_memory_diameter_rows r WHERE r.calc_memory_id=calc_memories.id AND r.status='✓ OK') ORDER BY created_at DESC LIMIT 500").all(...params);
+        return json(res,200,{records});
+      }
+      if(req.method==='GET'&&pathname==='/api/v1/engineering/disciplines'){
+        const {claims}=await authorize(req);
+        const entries=await db.prepare("SELECT id,name FROM disciplines WHERE tenant_id=? AND project_id=? AND id<>'ALL' AND (?='ALL' OR id=?) ORDER BY name")
+          .all(claims.tenant_id,claims.project_id,claims.discipline_id,claims.discipline_id);
+        return json(res,200,{entries});
+      }
       if(pathname.startsWith('/api/records'))return await recordRoute(req,res,url,ip);
       if(pathname==='/api/v1/admin/project-config' && ['GET','PUT'].includes(req.method)){
         const writing=req.method==='PUT';
@@ -324,6 +413,13 @@ function serve({db,secret,origin,secure,dataset=loadDataset()}) {
         if(!['BRL','USD','EUR'].includes(body.currency)||!['PT','EN','ES'].includes(body.language)||
           !Number.isFinite(body.tolerance)||body.tolerance<0||body.tolerance>=100||
           !Number.isFinite(body.corrosion)||body.corrosion<0)fail(400,'Confira moeda, idioma, tolerância e corrosão.');
+        if(body.masks!=null){
+          if(typeof body.masks!=='object'||Array.isArray(body.masks)||Object.entries(body.masks).some(([key,value])=>
+            !Object.hasOwn(prefixes,key)||typeof value!=='string'||value.length>60||
+            !/^(?:[A-Z0-9_-]|{(?:DISC|SEQ|YEAR)})+$/.test(value)||!value.includes('{SEQ}')))
+            fail(422,'Informe máscaras válidas com {SEQ}.');
+          settings.masks=body.masks;
+        }
         Object.assign(settings,{currency:body.currency,language:body.language,tolerance:body.tolerance,corrosion:body.corrosion});
         const saved=JSON.stringify(settings);
         await transaction(db,async tx=>{
@@ -336,12 +432,68 @@ function serve({db,secret,origin,secure,dataset=loadDataset()}) {
         });
         return json(res,200,{settings});
       }
+      const catalogEndpoint=pathname.match(/^\/api\/v1\/catalog\/(groups|parts|commodities|idents)(?:\/([a-f0-9-]+))?$/);
+      if(catalogEndpoint){
+        const [,resource,id]=catalogEndpoint,method=req.method,action={GET:'read',POST:'create',PUT:'update',DELETE:'delete'}[method];
+        if(!action||((method==='PUT'||method==='DELETE')!==Boolean(id)))fail(405,'Operação indisponível.');
+        const {claims}=await authorize(req,'catalogo',action);
+        if(method==='GET')return json(res,200,await catalogResource(db,resource,method,null,null,claims.tenant_id,fail));
+        const body=method==='DELETE'?null:await readJson(req);
+        const changed=await transaction(db,async tx=>{
+          await authorize(req,'catalogo',action,tx);
+          const result=await catalogResource(tx,resource,method,id,body,claims.tenant_id,fail);
+          const snap=value=>value?{data:JSON.stringify(value)}:null;
+          await audit(claims,ip,'catalogo',resource.toUpperCase()+'_'+action.toUpperCase(),result.id,
+            snap(result.before),snap(result.after),tx,req.headers['user-agent']);
+          return result;
+        });
+        return json(res,method==='POST'?201:200,changed.after??{id:changed.id});
+      }
+      const adminEndpoint=pathname.match(/^\/api\/v1\/admin\/(users|projects|wbs|delegations|approval-rules)(?:\/([A-Za-z0-9_-]+))?$/);
+      if(adminEndpoint){
+        const [,resource,id]=adminEndpoint, method=req.method;
+        const action={GET:'read',POST:'create',PUT:'update',DELETE:'delete'}[method];
+        if(!action||((method==='PUT'||method==='DELETE')!==Boolean(id)))fail(405,'Operação indisponível.');
+        const {claims}=await authorize(req,'admin',action);
+        if(claims.role_id!=='ADMIN_SISTEMA')fail(403,'Operação exclusiva do administrador global.');
+        if(method==='GET')return json(res,200,{entries:await adminResource(db,claims,resource,method,null,null,fail)});
+        const body=method==='DELETE'?null:await readJson(req);
+        const changed=await transaction(db,async tx=>{
+          await authorize(req,'admin',action,tx);
+          const result=await adminResource(tx,claims,resource,method,id,body,fail);
+          const snap=value=>value?{data:JSON.stringify(value)}:null;
+          await audit(claims,ip,'admin',resource.toUpperCase()+'_'+action.toUpperCase(),result.id,
+            snap(result.before),snap(result.after),tx,req.headers['user-agent']);
+          return result;
+        });
+        return json(res,method==='POST'?201:200,changed.after??{id:changed.id});
+      }
       if(req.method==='GET'&&pathname==='/api/rbac'){
         const {claims}=await authorize(req,'admin','read');
         const global=claims.role_id==='ADMIN_SISTEMA';
         const counts=global ? await db.prepare('SELECT role_id,CAST(COUNT(DISTINCT user_id) AS INTEGER) count FROM user_project_access GROUP BY role_id').all() :
           await db.prepare('SELECT role_id,CAST(COUNT(DISTINCT user_id) AS INTEGER) count FROM user_project_access WHERE '+fields+' GROUP BY role_id').all(...context(claims));
-        return json(res,200,{counts,scope:global?'global':'disciplina'});
+        return json(res,200,{counts,scope:global?'global':'disciplina',...(await matrix(db))});
+      }
+      if(req.method==='PUT'&&pathname.startsWith('/api/v1/admin/rbac/')){
+        const role=pathname.slice('/api/v1/admin/rbac/'.length), body=await readJson(req);
+        const {claims}=await authorize(req,'admin','update');
+        if(claims.role_id!=='ADMIN_SISTEMA')fail(403,'Operação exclusiva do administrador global.');
+        if(!validMatrix(role,body.grants,body.scope))fail(422,'Confira as permissões e o escopo do perfil.');
+        const saved=await transaction(db,async tx=>{
+          await authorize(req,'admin','update',tx);
+          const before=await matrix(tx);
+          await tx.prepare('DELETE FROM role_permissions WHERE role_id=?').run(role);
+          for(const id of body.grants)await tx.prepare('INSERT INTO role_permissions VALUES (?,?)').run(role,id);
+          await tx.prepare('UPDATE role_scope SET scope=? WHERE role_id=?').run(body.scope,role);
+          await tx.prepare('INSERT OR IGNORE INTO role_configured VALUES (?)').run(role);
+          if(body.scope==='OWN_DISCIPLINE_ONLY')await tx.prepare("DELETE FROM sessions WHERE role_id=? AND discipline_id='ALL'").run(role);
+          const next=await matrix(tx);
+          const snapshot=config=>({data:JSON.stringify({grants:config.grants.filter(g=>g.role_id===role),scope:config.scopes.find(r=>r.role_id===role)?.scope})});
+          await audit(claims,ip,'admin','RBAC_UPDATE',role,snapshot(before),snapshot(next),tx,req.headers['user-agent']);
+          return next;
+        });
+        return json(res,200,saved);
       }
       if(req.method==='GET'&&pathname==='/api/team'){
         const {claims}=await authorize(req,'admin','read');
@@ -385,6 +537,8 @@ function serve({db,secret,origin,secure,dataset=loadDataset()}) {
       fs.createReadStream(target).pipe(res);
     }catch(error){
       if(error instanceof ResponseError)return json(res,error.status,{error:error.message,code:error.code});
+      if(error.errstr?.includes('constraint')||['23503','23505','40001'].includes(error.meta?.code)||error.code==='P2034')
+        return json(res,409,{error:'O registro está vinculado a outro cadastro ou sofreu uma alteração concorrente.'});
       console.error(error);json(res,500,{error:'Falha interna.'});
     }
   });
@@ -411,4 +565,4 @@ async function main(){
   }
 }
 if(require.main===module)main().catch(error=>{console.error(error.message);process.exitCode=1;});
-module.exports={initDb,provision,serve};
+module.exports={initDb,provision,serve,seed};

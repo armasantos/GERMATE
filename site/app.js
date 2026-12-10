@@ -160,7 +160,7 @@ function calculator(id,title,context) {
 function catalog() {
   page.innerHTML='<h1>Materiais e dimensões</h1><p class="intro">ASME B31.3-2024 e ASME B36.10-2022</p><section class="panel">'+
     '<div class="fields"><label>Base<select id="dataset"><option value="dims">Dimensões</option><option value="mat">Materiais B31.3</option><option value="pipeline">Materiais de dutos da planilha</option></select></label>'+
-    '<label>Buscar<input id="search" type="search" placeholder="Ex.: 14, A106 ou X52"></label></div><p class="meta" id="count"></p><div class="grid" id="records"></div></section>';
+    (window.germateServer?'<p><a href="#cadastro">Taxonomia, Commodity Codes e Ident Codes</a></p>':'')+'<label>Buscar<input id="search" type="search" placeholder="Ex.: 14, A106 ou X52"></label></div><p class="meta" id="count"></p><div class="grid" id="records"></div></section>';
   function draw() {
     const datasets = {
       dims:[['NPS (DN)','Identificação','Schedule','Ø externo (mm)','Parede (mm)','lb/ft','kg/m'],base.dimensions.map(d=>[d[0],d[1],d[2],d[4],d[6],d[7],d[8]])],
@@ -180,7 +180,7 @@ function catalog() {
 }
 const homeModules = [
   ['base','catalog','Catálogo','Base de materiais e componentes','Materiais e dimensões'],
-  ['pressao','spec','ESPEC','Normas e especificações técnicas','Normas e padrões técnicos'],
+  ['espec','spec','ESPEC','Normas e especificações técnicas','Normas e padrões técnicos'],
   ['calculo','math','Cálculo','Dimensionamento e listas técnicas','Dimensionamento e tensões'],
   ['bom','bom','BOM','Listas de materiais e estruturas','Estruturas técnicas'],
   ['mr','requests','Requisições','Solicitações de compra e insumos','Requisições de materiais'],
@@ -206,6 +206,11 @@ async function authenticatedApi(path,options){
   return data;
 }
 function home() {
+  if(window.germateRenderHome){
+    window.germateRenderHome(homeModules.filter(([,art])=>can(cardPermissions[art])),
+      activeSession?activeSession.context.project.name+' · '+activeSession.context.discipline.name:'');
+    return;
+  }
   page.innerHTML = '<section class="module-intro"><h1>Selecione um Módulo</h1><p>Acesse os módulos e ferramentas do sistema</p><p id="portalContext" hidden></p></section><div class="module-grid">'+
     homeModules.filter(([,art])=>can(cardPermissions[art])).map(([href,art,title,desc,action])=>{
       const access = href==='base' ? '<span class="access">Acessar módulo</span>' : '<i aria-hidden="true"></i>';
@@ -223,11 +228,11 @@ function route() {
   const requested = location.hash.slice(1);
   const selected = modules.find(m=>m[0]===requested);
   const tool = Object.hasOwn(engineeringScreens,requested);
-  const operational = ['bom','mr','po','diligenciamento','site','relatorios'].includes(requested);
-  const id = selected?.[0] || (tool || operational || ['calculo','historico'].includes(requested) ? requested : 'inicio');
-  const required = id==='base'?'catalogo':id==='pressao'?(can('espec')?'espec':'calculo'):id==='inicio'?null:operational?id:'calculo';
+  const operational = ['espec','bom','mr','po','diligenciamento','site','relatorios'].includes(requested);
+  const id = selected?.[0] || (tool || operational || ['calculo','historico','cadastro'].includes(requested) ? requested : 'inicio');
+  const required = ['base','cadastro'].includes(id)?'catalogo':id==='pressao'?(can('espec')?'espec':'calculo'):id==='inicio'?null:operational?id:'calculo';
   if(required && !can(required)){location.hash='inicio';return;}
-  const inCalculation = id!=='inicio' && id!=='base' && !operational;
+  const inCalculation = id!=='inicio' && id!=='base' && id!=='cadastro' && !operational;
   document.body.classList.toggle('home', id==='inicio');
   document.body.classList.toggle('calculation', inCalculation);
   get('nav').hidden = id==='inicio' || inCalculation;
@@ -240,10 +245,12 @@ function route() {
     else link.removeAttribute('aria-current');
   }
   get('location').textContent = selected?.[1] || (id==='calculo' ? 'Cálculo' : '');
+  if(id!=='inicio')window.germateUnmountHome?.();
   if (id==='inicio') home();
   else if (id==='calculo' || id==='historico') calculationDashboard(id==='historico');
   else if ((id==='base'||wallCalculation)&&!base) page.innerHTML='<h1>Bases normativas</h1><p class="notice">Esta ferramenta requer acesso ao servidor autenticado do GERMATE.</p>';
   else if (id==='base') catalog();
+  else if(id==='cadastro')renderCatalogRegistry();
   else if (id==='pressao') page.innerHTML='<h1>Pressão máxima admissível</h1><p class="intro">Tubulação × Flange · Comparação por bitola e temperatura</p>'+
     '<p><a class="primary" href="pressao.html">Abrir calculadora em página inteira</a></p><iframe src="pressao.html" title="Pressão máxima admissível — Tubulação × Flange"></iframe>';
   else if (wallCalculation) renderWallCalculation(id);
@@ -287,7 +294,8 @@ async function startPortal(){
       if(can('calculo'))projectSettings=(await authenticatedApi('/api/v1/admin/project-config')).settings;
     }catch{location.assign('login.html');return;}
   }
-  window.addEventListener('hashchange',route);
+  window.addEventListener('hashchange',()=>{if(!window.germateRouterReady)route();});
   route();
 }
+window.germateRoute=()=>{if(!window.germateServer||activeSession)route();};
 startPortal();

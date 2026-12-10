@@ -57,3 +57,17 @@ As rotas GET `/api/v1/normative/schedules`, `/materials` e `/flanges` exigem ses
 Para gravar memórias, `data` deve conter `module`, `inputs`, `results` e `normativeDatasetVersion`. O servidor recalcula e valida em POST, PUT/PATCH, aprovação e emissão. A tolerância absoluta é 0,0001 nas unidades retornadas. Divergências retornam 422 com código `CALCULATION_MISMATCH` e geram um evento de auditoria. Registros históricos sem a base, entradas ou resultados necessários precisam ser conferidos e atualizados antes da aprovação. O resultado recalculado, o usuário e o hash SHA-256 são gravados na memória.
 
 O motor compartilhado está em `shared/engineeringCalculators.ts`. Execute `node shared/build-engineering.cjs` a partir da raiz para regenerar o script do navegador após alterações. Execute `node --test server/server.test.cjs server/engineering.test.cjs` para rodar a suíte com uma base sintética.
+
+## Documentos relacionais e Administração
+
+A migração de engenharia copia registros anteriores de Catálogo, Cálculo, ESPEC, BOM, MR e PO para tabelas próprias, mantendo o histórico legado e os identificadores. Os registros legados ficam disponíveis para leitura e precisam de conferência antes de adquirir vínculos que o histórico não registrava. As memórias novas gravam linhas de diâmetro, material, schedule e dimensões. A ESPEC recebe as paredes elegíveis da memória finalizada por chave estrangeira, inclusive dimensões customizadas; BOM, MR e PO referenciam o documento e a linha de origem. O cálculo de MAWP permanece consultável e pode ser salvo como memória.
+
+Para criar um documento com origem, envie `source_id` em ESPEC, BOM e MR ou `mr_id` em PO. Em `data.items`, a ESPEC associa catálogo e faixa de DN; o BOM associa WBS, Ident Code e quantidade; MR e PO usam `source_line` e `quantity`; a PO recebe também `unit_price_minor` em centavos. Envie `auto_number: true` para gerar o número pelo projeto. Uma sessão com todas as disciplinas indica a disciplina de documentos sem origem.
+
+Os cadastros administrativos ficam em `/api/v1/admin/users`, `/projects`, `/wbs`, `/delegations`, `/approval-rules` e `/rbac/:role`. A exclusão de usuário desativa a conta e revoga suas sessões. As alçadas são definidas na moeda do projeto em unidades monetárias menores e são congeladas para cada PO ao aprovar a primeira etapa. A delegação depende da vigência e da permissão atual do responsável. As proteções de segregação de função continuam valendo. A GUI de Administração utiliza os mesmos endpoints.
+
+## PostgreSQL e frontend
+
+Use um banco vazio exclusivo para cada execução da integração. Após configurar `DATABASE_URL`, rode `npm ci`, `npm run db:generate`, `npm run db:migrate` e execute `npm test` com `GERMATE_TEST_POSTGRES=1` para rodar a integração no PostgreSQL. Sem essa variável, a suíte usa SQLite em memória. Os testes usam base sintética. As tabelas normativas aprovadas são carregadas separadamente na implantação.
+
+O portal principal usa React 18, TypeScript, Tailwind e React Router. As demais telas preservam seus renderizadores durante a migração gradual. No diretório `frontend`, execute `npm ci` e `npm run build` para gerar o bundle público.

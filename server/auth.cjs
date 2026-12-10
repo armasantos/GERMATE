@@ -45,6 +45,7 @@ function checkPermission(module, action) {
       WHERE a.user_id=? AND a.tenant_id=? AND a.project_id=? AND a.discipline_id=? AND a.role_id=? AND u.enabled=1`)
       .get(claims.sub,...context(claims),claims.role_id);
     if (!member) return false;
+    if(claims.discipline_id==='ALL' && !await db.prepare("SELECT 1 FROM role_scope WHERE role_id=? AND scope='ALL_DISCIPLINES'").get(claims.role_id)) return false;
     return Boolean(await db.prepare(`SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id
       WHERE rp.role_id=? AND p.module=? AND p.action=?`).get(claims.role_id,module,action));
   };

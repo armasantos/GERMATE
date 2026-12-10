@@ -1,6 +1,7 @@
 function configureAdminViews({session,api,table}){
   const view=document.getElementById('adminView'), matrix=document.getElementById('rbacMatrixView');
   const admin=session?.context.role.code==='ADMIN_SISTEMA';
+  document.getElementById('financialNav').hidden=!admin;
   const auditNav=document.getElementById('auditNav');
   const canAudit=admin||session?.context.role.code==='COORD_ENGENHARIA';
   auditNav.hidden=Boolean(session)&&!canAudit;
@@ -10,6 +11,7 @@ function configureAdminViews({session,api,table}){
     projetos:['Projetos & Contratos','Consulte o contexto do projeto selecionado.'],
     disciplinas:['Disciplinas & Centros de Custo','Escopo disciplinar e estrutura analítica do projeto.'],
     auditoria:['Trilha de Auditoria','Consulta de eventos e comparação dos dados antes e depois da alteração.'],
+    alcadas:['Alçadas Financeiras','Aprovação sequencial de ordens de compra por faixa de valor.'],
     integracoes:['Integrações & API','Conectores externos, autenticação corporativa e credenciais de integração.']
   };
   let generation=0;
@@ -33,28 +35,30 @@ function configureAdminViews({session,api,table}){
   async function route(){
     const ticket=++generation;
     let key=location.hash.slice(1);
-    if(!Object.hasOwn(screens,key) || (key==='auditoria' && session && !canAudit))key='rbac';
+    if(!Object.hasOwn(screens,key) || (key==='alcadas'&&!admin) || (key==='auditoria' && session && !canAudit))key='rbac';
     matrix.hidden=key!=='rbac';view.hidden=key==='rbac';
     document.querySelectorAll('.rbac-nav a[href^="#"]').forEach(link=>{
       if(link.hash==='#'+key)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
     });
     if(key==='rbac')return;
     if(key==='visao'){
-      const [body]=layout(key,'Configurações do projeto','A edição de parâmetros por projeto está pendente.');
+      const [body]=layout(key,'Configurações do projeto','Consulte o Sistema Internacional e os padrões do projeto.');
       appendTable(body,['Parâmetro','Padrão das telas'],[['Pressão','kgf/cm²'],['Diâmetros e espessuras','mm'],['Temperatura','°C'],['Massa linear','kg/m'],['Faixa de espessura','½″ a 80″']]);
     }else if(key==='usuarios'){
-      const [body]=layout(key,'Delegação Temporária de Alçada','A gestão de delegações, registros profissionais e MFA está pendente.');
+      const [body]=layout(key,'Delegação Temporária de Alçada','Defina responsável, delegado, módulo, disciplina e vigência.');
       if(!session){body.textContent='A lista de usuários está disponível no servidor autenticado.';return;}
+      if(admin){await Promise.all([adminCrud(body,api,'users'),adminCrud(body,api,'delegations')]);return;}
       try{
         const {team}=await api('/api/team');
         if(ticket!==generation)return;
         appendTable(body,['Nome','Matrícula','Disciplina','Perfil'],team.map(u=>[u.name,u.registration,session.context.discipline.name,u.role_id]));
       }catch(error){body.textContent=error.message;}
     }else if(key==='projetos'||key==='disciplinas'){
-      const [body]=layout(key,'Estrutura Analítica do Projeto (WBS / EAP)','A gestão dos níveis Planta, Área, Unidade e Centro de Custo aguarda cadastro de WBS.');
+      const [body]=layout(key,'Estrutura Analítica do Projeto (WBS / EAP)','Hierarquia por planta, área, unidade e centro de custo.');
       if(!session){body.textContent='Entre no servidor para consultar o projeto e a disciplina ativos.';return;}
       const c=session.context;
       appendTable(body,['Empresa','Projeto','Disciplina'],[[c.tenantId,c.project.name,c.discipline.name]]);
+      if(admin)await adminCrud(body,api,key==='projetos'?'projects':'wbs');
       if(key==='projetos'){
         try{
           const {settings}=await api('/api/v1/admin/project-config');
@@ -62,6 +66,9 @@ function configureAdminViews({session,api,table}){
           renderProjectSettings(body,settings,admin);
         }catch(error){body.append(document.createTextNode(error.message));}
       }
+    }else if(key==='alcadas'){
+      const [body]=layout(key,'Sequência de aprovação','Configure os responsáveis para cada nível.');
+      await adminCrud(body,api,'approval-rules');
     }else if(key==='integracoes'){
       const [body]=layout(key,'Chaves de API & Webhooks','A emissão de chaves e a gestão de webhooks estão pendentes.');
       appendTable(body,['Conector','Estado'],[
@@ -97,6 +104,9 @@ function configureAdminViews({session,api,table}){
             button.textContent='Ver';button.type='button';
             button.onclick=()=>{
               side.replaceChildren();
+              const paths=document.createElement('p');
+              try{paths.textContent=JSON.parse(filtered[i].changed_fields).join(' · ');}catch{}
+              side.append(paths);
               for(const [label,value] of [['Valor anterior',filtered[i].valor_anterior],['Valor novo',filtered[i].valor_novo]]){
                 const title=document.createElement('h3'),pre=document.createElement('pre');title.textContent=label;
                 try{pre.textContent=JSON.stringify(JSON.parse(value),null,2);}catch{pre.textContent=value||'—';}
@@ -128,12 +138,14 @@ function renderProjectSettings(host,settings,editable){
     '<label>Idioma padrão<select name="language"><option>PT</option><option>EN</option><option>ES</option></select></label>'+
     '<label>Tolerância padrão (%)<input name="tolerance" type="number" min="0" max="99.99" step="any" required></label>'+
     '<label>Corrosão padrão (mm)<input name="corrosion" type="number" min="0" step="any" required></label></div>'+
+    '<div class="audit-filters">'+[['calculo','MC-{DISC}-{SEQ}'],['espec','SPEC-{DISC}-{SEQ}'],['mr','MR-{DISC}-{SEQ}'],['po','PO-{YEAR}-{SEQ}']].map(([key,value])=>'<label>Máscara '+key+'<input name="mask-'+key+'" maxlength="60" placeholder="'+value+'"></label>').join('')+'</div>'+
     '<button type="submit">Salvar parâmetros</button><p role="status"></p>';
   const defaults={client:'',contract:'',location:'',currency:'BRL',language:'PT',tolerance:12.5,corrosion:1.5};
   for(const [key,value] of Object.entries(settings??defaults)){
     const field=form.elements.namedItem(key);
     if(field)field.value=value;
   }
+  for(const [key,value] of Object.entries(settings?.masks??{}))form.elements.namedItem('mask-'+key).value=value;
   const button=form.querySelector('button'),status=form.querySelector('[role="status"]');
   if(!editable){
     for(const field of form.elements)field.disabled=true;
@@ -143,6 +155,8 @@ function renderProjectSettings(host,settings,editable){
     event.preventDefault();
     if(!editable)return;
     const body=Object.fromEntries(new FormData(form));
+    body.masks={};
+    for(const key of Object.keys(body))if(key.startsWith('mask-')){if(body[key])body.masks[key.slice(5)]=body[key];delete body[key];}
     body.tolerance=Number(body.tolerance);body.corrosion=Number(body.corrosion);
     button.disabled=true;
     try{

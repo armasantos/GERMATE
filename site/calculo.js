@@ -28,7 +28,7 @@ async function saveCalculation(module,title,description,inputs) {
         record.results=engineeringCalculators.calculateEngineering(base,module,inputs);
         record.normativeDatasetVersion=base.normativeDatasetVersion;
       }
-      await authenticatedApi('/api/records/calculo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:record.name,data:record})});
+      await authenticatedApi('/api/records/calculo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:record.name,auto_number:true,discipline_id:inputs.discipline_id,data:record})});
       await refreshMemories();location.hash='historico';
     }catch(error){window.alert(error.message);}
     return;
@@ -89,7 +89,7 @@ function calculationDashboard(historyOnly) {
     '<section class="wall-panel"><h2>Vão, Flexibilidade e Hidráulica</h2><div class="wall-toolbar technical-links">'+
     Object.entries(engineeringScreens).map(([key,screen])=>'<a href="#'+key+'">'+screen.title+'</a>').join('')+'</div></section>')+
     '<section class="calc-history"><h2>Últimos Cálculos Realizados</h2><div class="grid" id="memoryTable"></div></section></div>';
-  const manage=window.germateServer && historyOnly && (can('calculo','approve')||can('calculo','create'));
+  const manage=window.germateServer && historyOnly && (can('calculo','approve')||can('calculo','create')||activeSession?.delegatedApprovalModules.includes('calculo'));
   const list = table(['Nome','Módulo','Descrição','Autor','Data','Status',...(manage?['Ações']:[])],records.map(r=>[
     r.name,r.title,r.description,'—',new Date(r.date).toLocaleDateString('pt-BR'),r.status||'Salva',...(manage?['']:[])
   ]));
@@ -101,7 +101,7 @@ function calculationDashboard(historyOnly) {
     status.textContent = cells[5].textContent;
     cells[5].replaceChildren(status);
     if(manage){
-      const commands=record.status==='RASCUNHO' && can('calculo','approve') ?
+      const commands=record.status==='RASCUNHO' && (can('calculo','approve')||activeSession?.delegatedApprovalModules.includes('calculo')) ?
         [['approve','Aprovar'],['issue','Emitir']] : record.status!=='RASCUNHO' && can('calculo','create') ?
         [['revise','Nova Revisão']] : [];
       for(const [operation,label] of commands){

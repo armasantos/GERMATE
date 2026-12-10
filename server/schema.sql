@@ -67,3 +67,9 @@ BEGIN SELECT RAISE(ABORT,'approved_record_immutable'); END;
 CREATE TRIGGER IF NOT EXISTS protected_record_delete BEFORE DELETE ON records
 WHEN OLD.module IN ('calculo','espec','bom','mr') AND OLD.status IN ('APROVADO','EMITIDO')
 BEGIN SELECT RAISE(ABORT,'approved_record_immutable'); END;
+CREATE TABLE IF NOT EXISTS role_scope (
+  role_id TEXT PRIMARY KEY REFERENCES roles(id), scope TEXT NOT NULL CHECK(scope IN ('OWN_DISCIPLINE_ONLY','ALL_DISCIPLINES'))
+);
+CREATE TABLE IF NOT EXISTS role_configured (
+  role_id TEXT PRIMARY KEY REFERENCES roles(id)
+);

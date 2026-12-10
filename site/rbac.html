@@ -13,6 +13,7 @@
     <a href="#rbac">Perfis de Acesso &amp; Permissões</a>
     <a href="#projetos">Projetos &amp; Contratos</a>
     <a href="#disciplinas">Disciplinas &amp; Centros de Custo</a>
+    <a href="#alcadas" id="financialNav" hidden>Alçadas Financeiras</a>
     <a href="#auditoria" id="auditNav">Trilha de Auditoria</a>
     <a href="#integracoes">Integrações &amp; API</a>
     <a href="index.html#inicio">Voltar para o GERMATE</a>
@@ -21,7 +22,7 @@
     <div id="adminView" hidden></div>
     <div id="rbacMatrixView">
     <div class="rbac-crumb">GERMATE › Administração › <strong>Perfis de Acesso &amp; Permissões (RBAC)</strong></div>
-    <div class="rbac-heading"><div><h1>Matriz de Perfis de Acesso e Permissões (RBAC)</h1><p>Permissões por módulo, projeto e disciplina</p></div><button id="exportMatrix" type="button">Exportar Matriz</button></div>
+    <div class="rbac-heading"><div><h1>Matriz de Perfis de Acesso e Permissões (RBAC)</h1><p>Permissões por módulo, projeto e disciplina</p></div><div class="audit-actions"><button id="exportMatrix" type="button">Exportar Matriz</button> <button id="saveMatrix" type="button" hidden>Salvar Alterações</button></div></div>
     <div class="role-list" id="roleList" aria-label="Perfis de acesso"></div>
     <div class="rbac-content">
       <section class="rbac-panel"><h2 id="roleTitle"></h2><p id="roleDescription"></p><div class="rbac-table" id="matrix"></div></section>
@@ -38,6 +39,6 @@
     <p class="rbac-note" id="rbacStatus" role="status"></p>
     </div>
   </main>
-  <script src="session.js"></script><script src="rbac-policy.js"></script><script src="admin-views.js"></script><script src="rbac-page.js"></script>
+  <script src="session.js"></script><script src="rbac-policy.js"></script><script src="admin-crud.js"></script><script src="admin-views.js"></script><script src="rbac-page.js"></script>
 </body>
 </html>

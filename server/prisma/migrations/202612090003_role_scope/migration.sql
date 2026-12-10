@@ -1,0 +1,8 @@
+BEGIN;
+CREATE TABLE role_scope (
+  role_id TEXT PRIMARY KEY REFERENCES roles(id), scope TEXT NOT NULL CHECK(scope IN ('OWN_DISCIPLINE_ONLY','ALL_DISCIPLINES'))
+);
+CREATE TABLE role_configured (
+  role_id TEXT PRIMARY KEY REFERENCES roles(id)
+);
+COMMIT;

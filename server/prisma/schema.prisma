@@ -1,146 +1,665 @@
 generator client {
   provider = "prisma-client-js"
 }
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
 model Tenant {
-  id String @id
-  name String
-  projects Project[]
+  taxonomyGroups TaxonomyGroup[]
+  taxonomyParts  TaxonomyPart[]
+  commodityCodes CommodityCode[]
+  identCodes     IdentCode[]
+  id             String          @id
+  name           String
+  projects       Project[]
+
   @@map("tenants")
 }
+
 model Project {
-  id String
-  tenant_id String
-  name String
-  tenant Tenant @relation(fields: [tenant_id], references: [id], onDelete: Restrict)
-  disciplines Discipline[]
-  configuration ProjectConfiguration?
+  id                 String
+  tenant_id          String
+  name               String
+  approval_rules     ApprovalRule[]
+  disciplines        Discipline[]
+  document_sequences DocumentSequence[]
+  configuration      ProjectConfiguration?
+  tenant             Tenant                @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  wbs_nodes          WbsNode[]
+
   @@id([tenant_id, id])
   @@map("projects")
 }
+
 model ProjectConfiguration {
-  tenant_id String
+  tenant_id  String
   project_id String
-  settings String
-  project Project @relation(fields: [tenant_id, project_id], references: [tenant_id, id], onDelete: Restrict)
+  settings   String
+  project    Project @relation(fields: [tenant_id, project_id], references: [tenant_id, id], onUpdate: NoAction)
+
   @@id([tenant_id, project_id])
   @@map("project_configuration")
 }
+
 model Discipline {
-  id String
-  tenant_id String
-  project_id String
-  name String
-  project Project @relation(fields: [tenant_id, project_id], references: [tenant_id, id], onDelete: Restrict)
-  access UserProjectAccess[]
-  records Record[]
+  id                    String
+  tenant_id             String
+  project_id            String
+  name                  String
+  approval_delegations  ApprovalDelegation[]
+  bom_headers           BomHeader[]
+  calc_memories         CalcMemory[]
+  catalog_documents     CatalogDocument[]
+  project               Project               @relation(fields: [tenant_id, project_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  material_requisitions MaterialRequisition[]
+  piping_specs          PipingSpec[]
+  purchase_orders       PurchaseOrder[]
+  records               Record[]
+  access                UserProjectAccess[]
+
   @@id([tenant_id, project_id, id])
   @@map("disciplines")
 }
+
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model User {
-  id String @id
-  email String @unique
-  registration String @unique
-  name String
-  password_hash String
-  enabled Int @default(1)
-  access UserProjectAccess[]
-  records Record[] @relation("RecordAuthor")
-  approvedRecords Record[] @relation("RecordApprover")
-  auditLogs AuditLog[]
+  id                                                                 String                 @id
+  email                                                              String                 @unique
+  registration                                                       String                 @unique
+  name                                                               String
+  password_hash                                                      String
+  enabled                                                            Int                    @default(1)
+  professional_registry                                              String?
+  approval_delegations_approval_delegations_delegate_idTousers       ApprovalDelegation[]   @relation("approval_delegations_delegate_idTousers")
+  approval_delegations_approval_delegations_principal_idTousers      ApprovalDelegation[]   @relation("approval_delegations_principal_idTousers")
+  approval_rules                                                     ApprovalRule[]
+  auditLogs                                                          AuditLog[]
+  bom_headers_bom_headers_approved_byTousers                         BomHeader[]            @relation("bom_headers_approved_byTousers")
+  bom_headers_bom_headers_created_byTousers                          BomHeader[]            @relation("bom_headers_created_byTousers")
+  calc_memories_calc_memories_approved_byTousers                     CalcMemory[]           @relation("calc_memories_approved_byTousers")
+  calc_memories_calc_memories_created_byTousers                      CalcMemory[]           @relation("calc_memories_created_byTousers")
+  catalog_documents_catalog_documents_approved_byTousers             CatalogDocument[]      @relation("catalog_documents_approved_byTousers")
+  catalog_documents_catalog_documents_created_byTousers              CatalogDocument[]      @relation("catalog_documents_created_byTousers")
+  material_requisitions_material_requisitions_approved_byTousers     MaterialRequisition[]  @relation("material_requisitions_approved_byTousers")
+  material_requisitions_material_requisitions_created_byTousers      MaterialRequisition[]  @relation("material_requisitions_created_byTousers")
+  piping_specs_piping_specs_approved_byTousers                       PipingSpec[]           @relation("piping_specs_approved_byTousers")
+  piping_specs_piping_specs_created_byTousers                        PipingSpec[]           @relation("piping_specs_created_byTousers")
+  purchase_approval_steps_purchase_approval_steps_approved_byTousers PurchaseApprovalStep[] @relation("purchase_approval_steps_approved_byTousers")
+  purchase_approval_steps_purchase_approval_steps_approver_idTousers PurchaseApprovalStep[] @relation("purchase_approval_steps_approver_idTousers")
+  purchase_orders_purchase_orders_approved_byTousers                 PurchaseOrder[]        @relation("purchase_orders_approved_byTousers")
+  purchase_orders_purchase_orders_created_byTousers                  PurchaseOrder[]        @relation("purchase_orders_created_byTousers")
+  approvedRecords                                                    Record[]               @relation("RecordApprover")
+  records                                                            Record[]               @relation("RecordAuthor")
+  access                                                             UserProjectAccess[]
+
   @@map("users")
 }
+
 model Role {
-  id String @id
-  name String
+  id          String              @id
+  name        String
+  configured  RoleConfigured?
   permissions RolePermission[]
-  access UserProjectAccess[]
+  scope       RoleScope?
+  access      UserProjectAccess[]
+
   @@map("roles")
 }
+
 model Permission {
-  id String @id
+  id     String           @id
   module String
   action String
-  roles RolePermission[]
+  roles  RolePermission[]
+
   @@unique([module, action])
   @@map("permissions")
 }
+
 model RolePermission {
-  role_id String
+  role_id       String
   permission_id String
-  role Role @relation(fields: [role_id], references: [id], onDelete: Restrict)
-  permission Permission @relation(fields: [permission_id], references: [id], onDelete: Restrict)
+  permission    Permission @relation(fields: [permission_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  role          Role       @relation(fields: [role_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
   @@id([role_id, permission_id])
   @@map("role_permissions")
 }
+
 model UserProjectAccess {
-  user_id String
-  tenant_id String
-  project_id String
+  user_id       String
+  tenant_id     String
+  project_id    String
   discipline_id String
-  role_id String
-  user User @relation(fields: [user_id], references: [id], onDelete: Restrict)
-  discipline Discipline @relation(fields: [tenant_id, project_id, discipline_id], references: [tenant_id, project_id, id], onDelete: Restrict)
-  role Role @relation(fields: [role_id], references: [id], onDelete: Restrict)
-  sessions Session[]
+  role_id       String
+  sessions      Session[]
+  role          Role       @relation(fields: [role_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  discipline    Discipline @relation(fields: [tenant_id, project_id, discipline_id], references: [tenant_id, project_id, id], onDelete: NoAction, onUpdate: NoAction)
+  user          User       @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
   @@id([user_id, tenant_id, project_id, discipline_id, role_id])
   @@map("user_project_access")
 }
+
 model Session {
-  id String @id
-  user_id String
-  tenant_id String
-  project_id String
+  id            String            @id
+  user_id       String
+  tenant_id     String
+  project_id    String
   discipline_id String
-  role_id String
-  expires_at Int
-  access UserProjectAccess @relation(fields: [user_id, tenant_id, project_id, discipline_id, role_id], references: [user_id, tenant_id, project_id, discipline_id, role_id], onDelete: Cascade)
+  role_id       String
+  expires_at    Int
+  access        UserProjectAccess @relation(fields: [user_id, tenant_id, project_id, discipline_id, role_id], references: [user_id, tenant_id, project_id, discipline_id, role_id], onDelete: Cascade, onUpdate: NoAction)
+
   @@map("sessions")
 }
+
 model Record {
-  id String @id
-  tenant_id String
-  project_id String
+  id            String     @id
+  tenant_id     String
+  project_id    String
   discipline_id String
-  module String
-  title String
-  data String
-  status String
-  created_by String
-  approved_by String?
-  revision Int @default(1)
-  previous_id String? @unique(map: "record_revision")
-  mr_id String?
-  deleted Int @default(0)
-  created_at String @default(dbgenerated("(CURRENT_TIMESTAMP::text)"))
-  discipline Discipline @relation(fields: [tenant_id, project_id, discipline_id], references: [tenant_id, project_id, id], onDelete: Restrict)
-  author User @relation("RecordAuthor", fields: [created_by], references: [id], onDelete: Restrict)
-  approver User? @relation("RecordApprover", fields: [approved_by], references: [id], onDelete: Restrict)
-  previous Record? @relation("Revisions", fields: [previous_id], references: [id], onDelete: Restrict)
-  next Record? @relation("Revisions")
-  mr Record? @relation("PurchaseRequisition", fields: [mr_id], references: [id], onDelete: Restrict)
-  orders Record[] @relation("PurchaseRequisition")
+  module        String
+  title         String
+  data          String
+  status        String
+  created_by    String
+  revision      Int        @default(1)
+  previous_id   String?    @unique(map: "record_revision")
+  mr_id         String?
+  deleted       Int        @default(0)
+  created_at    String     @default(dbgenerated("(CURRENT_TIMESTAMP)::text"))
+  approved_by   String?
+  approver      User?      @relation("RecordApprover", fields: [approved_by], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  author        User       @relation("RecordAuthor", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  mr            Record?    @relation("PurchaseRequisition", fields: [mr_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  orders        Record[]   @relation("PurchaseRequisition")
+  previous      Record?    @relation("Revisions", fields: [previous_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  next          Record?    @relation("Revisions")
+  discipline    Discipline @relation(fields: [tenant_id, project_id, discipline_id], references: [tenant_id, project_id, id], onDelete: NoAction, onUpdate: NoAction)
+
   @@index([tenant_id, project_id, discipline_id, module, deleted], map: "scoped_records")
   @@map("records")
 }
+
 model AuditLog {
-  id Int @id @default(autoincrement())
-  user_id String
-  timestamp String
-  ip_address String
-  tenant_id String
-  project_id String
-  discipline_id String
-  module String
-  action String
-  record_id String?
+  id             Int     @id @default(autoincrement())
+  user_id        String
+  timestamp      String
+  ip_address     String
+  tenant_id      String
+  project_id     String
+  discipline_id  String
+  module         String
+  action         String
+  record_id      String?
   valor_anterior String?
-  valor_novo String?
-  user_agent String?
+  valor_novo     String?
+  user_agent     String?
   changed_fields String?
-  user User @relation(fields: [user_id], references: [id], onDelete: Restrict)
+  user           User    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
   @@map("audit_logs")
+}
+
+model RoleScope {
+  role_id String @id
+  scope   String
+  role    Role   @relation(fields: [role_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("role_scope")
+}
+
+model RoleConfigured {
+  role_id String @id
+  role    Role   @relation(fields: [role_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("role_configured")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model ApprovalDelegation {
+  id                                             String     @id
+  tenant_id                                      String
+  project_id                                     String
+  discipline_id                                  String
+  principal_id                                   String
+  delegate_id                                    String
+  module                                         String
+  starts_at                                      String
+  ends_at                                        String
+  revoked                                        Int        @default(0)
+  users_approval_delegations_delegate_idTousers  User       @relation("approval_delegations_delegate_idTousers", fields: [delegate_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_approval_delegations_principal_idTousers User       @relation("approval_delegations_principal_idTousers", fields: [principal_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  disciplines                                    Discipline @relation(fields: [tenant_id, project_id, discipline_id], references: [tenant_id, project_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("approval_delegations")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model ApprovalRule {
+  id            String  @id
+  tenant_id     String
+  project_id    String
+  level         Int
+  minimum_minor Int
+  maximum_minor Int?
+  approver_id   String
+  users         User    @relation(fields: [approver_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  projects      Project @relation(fields: [tenant_id, project_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("approval_rules")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model BomHeader {
+  id                                   String                @id
+  tenant_id                            String
+  project_id                           String
+  discipline_id                        String
+  module                               String
+  title                                String
+  data                                 String
+  status                               String
+  created_by                           String
+  approved_by                          String?
+  revision                             Int                   @default(1)
+  previous_id                          String?               @unique
+  mr_id                                String?
+  source_id                            String?
+  deleted                              Int                   @default(0)
+  created_at                           String                @default(dbgenerated("(CURRENT_TIMESTAMP)::text"))
+  users_bom_headers_approved_byTousers User?                 @relation("bom_headers_approved_byTousers", fields: [approved_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_bom_headers_created_byTousers  User                  @relation("bom_headers_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  bom_headers                          BomHeader?            @relation("bom_headersTobom_headers", fields: [previous_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  other_bom_headers                    BomHeader?            @relation("bom_headersTobom_headers")
+  disciplines                          Discipline            @relation(fields: [tenant_id, project_id, discipline_id], references: [tenant_id, project_id, id], onDelete: NoAction, onUpdate: NoAction)
+  piping_specs                         PipingSpec?           @relation(fields: [tenant_id, project_id, discipline_id, source_id], references: [tenant_id, project_id, discipline_id, id], onDelete: NoAction, onUpdate: NoAction)
+  bom_items                            BomItem[]
+  material_requisitions                MaterialRequisition[]
+
+  @@unique([tenant_id, project_id, discipline_id, id])
+  @@index([tenant_id, project_id, discipline_id, deleted], map: "scope_bom_headers")
+  @@map("bom_headers")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model BomItem {
+  document_id                String
+  line                       Int
+  wbs_id                     String
+  ident_id                   String
+  quantity                   Float
+  bom_headers                BomHeader                 @relation(fields: [document_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ident_codes                IdentCode                 @relation(fields: [ident_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  wbs_nodes                  WbsNode                   @relation(fields: [wbs_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  material_requisition_items MaterialRequisitionItem[]
+
+  @@id([document_id, line])
+  @@map("bom_items")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model CalcMemory {
+  id                                     String                  @id
+  tenant_id                              String
+  project_id                             String
+  discipline_id                          String
+  module                                 String
+  title                                  String
+  data                                   String
+  status                                 String
+  created_by                             String
+  approved_by                            String?
+  revision                               Int                     @default(1)
+  previous_id                            String?                 @unique
+  mr_id                                  String?
+  source_id                              String?
+  deleted                                Int                     @default(0)
+  created_at                             String                  @default(dbgenerated("(CURRENT_TIMESTAMP)::text"))
+  users_calc_memories_approved_byTousers User?                   @relation("calc_memories_approved_byTousers", fields: [approved_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_calc_memories_created_byTousers  User                    @relation("calc_memories_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  calc_memories                          CalcMemory?             @relation("calc_memoriesTocalc_memories", fields: [previous_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  other_calc_memories                    CalcMemory?             @relation("calc_memoriesTocalc_memories")
+  disciplines                            Discipline              @relation(fields: [tenant_id, project_id, discipline_id], references: [tenant_id, project_id, id], onDelete: NoAction, onUpdate: NoAction)
+  calc_memory_diameter_rows              CalcMemoryDiameterRow[]
+  piping_specs                           PipingSpec[]
+
+  @@unique([tenant_id, project_id, discipline_id, id])
+  @@index([tenant_id, project_id, discipline_id, deleted], map: "scope_calc_memories")
+  @@map("calc_memories")
+}
+
+model CalcMemoryDiameterRow {
+  calc_memory_id          String
+  line                    Int
+  designation             String
+  material_id             String
+  schedule_id             String?
+  od_mm                   Float?
+  pressure_wall_mm        Float?
+  required_mm             Float?
+  nominal_mm              Float?
+  wall_mm                 Float?
+  status                  String
+  calc_memories           CalcMemory            @relation(fields: [calc_memory_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  normative_materials     NormativeMaterial     @relation(fields: [material_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  pipe_schedules          PipeSchedule?         @relation(fields: [schedule_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  piping_spec_wall_tables PipingSpecWallTable[]
+
+  @@id([calc_memory_id, line])
+  @@map("calc_memory_diameter_rows")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model CatalogDocument {
+  id                                         String           @id
+  tenant_id                                  String
+  project_id                                 String
+  discipline_id                              String
+  module                                     String
+  title                                      String
+  data                                       String
+  status                                     String
+  created_by                                 String
+  approved_by                                String?
+  revision                                   Int              @default(1)
+  previous_id                                String?          @unique
+  mr_id                                      String?
+  source_id                                  String?
+  deleted                                    Int              @default(0)
+  created_at                                 String           @default(dbgenerated("(CURRENT_TIMESTAMP)::text"))
+  users_catalog_documents_approved_byTousers User?            @relation("catalog_documents_approved_byTousers", fields: [approved_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_catalog_documents_created_byTousers  User             @relation("catalog_documents_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  catalog_documents                          CatalogDocument? @relation("catalog_documentsTocatalog_documents", fields: [previous_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  other_catalog_documents                    CatalogDocument? @relation("catalog_documentsTocatalog_documents")
+  disciplines                                Discipline       @relation(fields: [tenant_id, project_id, discipline_id], references: [tenant_id, project_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, project_id, discipline_id, id])
+  @@index([tenant_id, project_id, discipline_id, deleted], map: "scope_catalog_documents")
+  @@map("catalog_documents")
+}
+
+model CommodityCode {
+  tenant_id         String?
+  tenant            Tenant?          @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id                String           @id
+  part_id           String?
+  code              String           @unique
+  taxonomy_parts    TaxonomyPart?    @relation(fields: [part_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ident_codes       IdentCode[]
+  piping_spec_items PipingSpecItem[]
+
+  @@map("commodity_codes")
+}
+
+model DocumentSequence {
+  tenant_id     String
+  project_id    String
+  module        String
+  segment       String
+  current_value Int
+  projects      Project @relation(fields: [tenant_id, project_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([tenant_id, project_id, module, segment])
+  @@map("document_sequences")
+}
+
+model IdentCode {
+  tenant_id         String?
+  tenant            Tenant?          @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id                String           @id
+  commodity_id      String
+  code              String           @unique
+  bom_items         BomItem[]
+  commodity_codes   CommodityCode    @relation(fields: [commodity_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  piping_spec_items PipingSpecItem[]
+
+  @@map("ident_codes")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model MaterialRequisitionItem {
+  document_id           String
+  line                  Int
+  bom_id                String
+  bom_line              Int
+  quantity              Float
+  bom_items             BomItem             @relation(fields: [bom_id, bom_line], references: [document_id, line], onDelete: NoAction, onUpdate: NoAction)
+  material_requisitions MaterialRequisition @relation(fields: [document_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  purchase_order_items  PurchaseOrderItem[]
+
+  @@id([document_id, line])
+  @@map("material_requisition_items")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model MaterialRequisition {
+  id                                                                                                  String                    @id
+  tenant_id                                                                                           String
+  project_id                                                                                          String
+  discipline_id                                                                                       String
+  module                                                                                              String
+  title                                                                                               String
+  data                                                                                                String
+  status                                                                                              String
+  created_by                                                                                          String
+  approved_by                                                                                         String?
+  revision                                                                                            Int                       @default(1)
+  previous_id                                                                                         String?                   @unique
+  mr_id                                                                                               String?
+  source_id                                                                                           String?
+  deleted                                                                                             Int                       @default(0)
+  created_at                                                                                          String                    @default(dbgenerated("(CURRENT_TIMESTAMP)::text"))
+  material_requisition_items                                                                          MaterialRequisitionItem[]
+  users_material_requisitions_approved_byTousers                                                      User?                     @relation("material_requisitions_approved_byTousers", fields: [approved_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_material_requisitions_created_byTousers                                                       User                      @relation("material_requisitions_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  material_requisitions                                                                               MaterialRequisition?      @relation("material_requisitionsTomaterial_requisitions", fields: [previous_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  other_material_requisitions                                                                         MaterialRequisition?      @relation("material_requisitionsTomaterial_requisitions")
+  disciplines                                                                                         Discipline                @relation(fields: [tenant_id, project_id, discipline_id], references: [tenant_id, project_id, id], onDelete: NoAction, onUpdate: NoAction)
+  bom_headers                                                                                         BomHeader?                @relation(fields: [tenant_id, project_id, discipline_id, source_id], references: [tenant_id, project_id, discipline_id, id], onDelete: NoAction, onUpdate: NoAction)
+  purchase_orders_purchase_orders_tenant_id_project_id_discipline_id_mr_idTomaterial_requisitions     PurchaseOrder[]           @relation("purchase_orders_tenant_id_project_id_discipline_id_mr_idTomaterial_requisitions")
+  purchase_orders_purchase_orders_tenant_id_project_id_discipline_id_source_idTomaterial_requisitions PurchaseOrder[]           @relation("purchase_orders_tenant_id_project_id_discipline_id_source_idTomaterial_requisitions")
+
+  @@unique([tenant_id, project_id, discipline_id, id])
+  @@index([tenant_id, project_id, discipline_id, deleted], map: "scope_material_requisitions")
+  @@map("material_requisitions")
+}
+
+model NormativeMaterial {
+  id                        String                  @id
+  dataset_version           String
+  material_index            Int
+  method                    String
+  calc_memory_diameter_rows CalcMemoryDiameterRow[]
+
+  @@unique([dataset_version, material_index, method])
+  @@map("normative_materials")
+}
+
+model PipeSchedule {
+  id                        String                  @id
+  dataset_version           String
+  dimension_index           Int
+  od_mm                     Float
+  wall_mm                   Float
+  calc_memory_diameter_rows CalcMemoryDiameterRow[]
+
+  @@unique([dataset_version, dimension_index])
+  @@map("pipe_schedules")
+}
+
+model PipingCorrelation {
+  id                String           @id
+  dataset_version   String
+  source_index      Int
+  piping_spec_items PipingSpecItem[]
+
+  @@unique([dataset_version, source_index])
+  @@map("piping_correlations")
+}
+
+model PipingSpecItem {
+  document_id         String
+  line                Int
+  commodity_id        String
+  ident_id            String?
+  dn_min              Float
+  dn_max              Float
+  correlation_id      String?
+  commodity_codes     CommodityCode      @relation(fields: [commodity_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  piping_correlations PipingCorrelation? @relation(fields: [correlation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  piping_specs        PipingSpec         @relation(fields: [document_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ident_codes         IdentCode?         @relation(fields: [ident_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([document_id, line])
+  @@map("piping_spec_items")
+}
+
+model PipingSpecWallTable {
+  spec_id                   String
+  calc_memory_id            String
+  calc_line                 Int
+  calc_memory_diameter_rows CalcMemoryDiameterRow @relation(fields: [calc_memory_id, calc_line], references: [calc_memory_id, line], onDelete: NoAction, onUpdate: NoAction)
+  piping_specs              PipingSpec            @relation(fields: [spec_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([spec_id, calc_memory_id, calc_line])
+  @@map("piping_spec_wall_tables")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model PipingSpec {
+  id                                    String                @id
+  tenant_id                             String
+  project_id                            String
+  discipline_id                         String
+  module                                String
+  title                                 String
+  data                                  String
+  status                                String
+  created_by                            String
+  approved_by                           String?
+  revision                              Int                   @default(1)
+  previous_id                           String?               @unique
+  mr_id                                 String?
+  source_id                             String?
+  deleted                               Int                   @default(0)
+  created_at                            String                @default(dbgenerated("(CURRENT_TIMESTAMP)::text"))
+  bom_headers                           BomHeader[]
+  piping_spec_items                     PipingSpecItem[]
+  piping_spec_wall_tables               PipingSpecWallTable[]
+  users_piping_specs_approved_byTousers User?                 @relation("piping_specs_approved_byTousers", fields: [approved_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_piping_specs_created_byTousers  User                  @relation("piping_specs_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  piping_specs                          PipingSpec?           @relation("piping_specsTopiping_specs", fields: [previous_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  other_piping_specs                    PipingSpec?           @relation("piping_specsTopiping_specs")
+  disciplines                           Discipline            @relation(fields: [tenant_id, project_id, discipline_id], references: [tenant_id, project_id, id], onDelete: NoAction, onUpdate: NoAction)
+  calc_memories                         CalcMemory?           @relation(fields: [tenant_id, project_id, discipline_id, source_id], references: [tenant_id, project_id, discipline_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, project_id, discipline_id, id])
+  @@index([tenant_id, project_id, discipline_id, deleted], map: "scope_piping_specs")
+  @@map("piping_specs")
+}
+
+model PurchaseApprovalStep {
+  purchase_order_id                                String
+  level                                            Int
+  approver_id                                      String
+  approved_by                                      String?
+  approved_at                                      String?
+  users_purchase_approval_steps_approved_byTousers User?         @relation("purchase_approval_steps_approved_byTousers", fields: [approved_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_purchase_approval_steps_approver_idTousers User          @relation("purchase_approval_steps_approver_idTousers", fields: [approver_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  purchase_orders                                  PurchaseOrder @relation(fields: [purchase_order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([purchase_order_id, level])
+  @@map("purchase_approval_steps")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model PurchaseOrderItem {
+  document_id                String
+  line                       Int
+  mr_id                      String
+  mr_line                    Int
+  quantity                   Float
+  unit_price_minor           Int
+  purchase_orders            PurchaseOrder           @relation(fields: [document_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  material_requisition_items MaterialRequisitionItem @relation(fields: [mr_id, mr_line], references: [document_id, line], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([document_id, line])
+  @@map("purchase_order_items")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model PurchaseOrder {
+  id                                                                                                        String                 @id
+  tenant_id                                                                                                 String
+  project_id                                                                                                String
+  discipline_id                                                                                             String
+  module                                                                                                    String
+  title                                                                                                     String
+  data                                                                                                      String
+  status                                                                                                    String
+  created_by                                                                                                String
+  approved_by                                                                                               String?
+  revision                                                                                                  Int                    @default(1)
+  previous_id                                                                                               String?                @unique
+  mr_id                                                                                                     String?
+  source_id                                                                                                 String?
+  deleted                                                                                                   Int                    @default(0)
+  created_at                                                                                                String                 @default(dbgenerated("(CURRENT_TIMESTAMP)::text"))
+  purchase_approval_steps                                                                                   PurchaseApprovalStep[]
+  purchase_order_items                                                                                      PurchaseOrderItem[]
+  users_purchase_orders_approved_byTousers                                                                  User?                  @relation("purchase_orders_approved_byTousers", fields: [approved_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_purchase_orders_created_byTousers                                                                   User                   @relation("purchase_orders_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  purchase_orders                                                                                           PurchaseOrder?         @relation("purchase_ordersTopurchase_orders", fields: [previous_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  other_purchase_orders                                                                                     PurchaseOrder?         @relation("purchase_ordersTopurchase_orders")
+  disciplines                                                                                               Discipline             @relation(fields: [tenant_id, project_id, discipline_id], references: [tenant_id, project_id, id], onDelete: NoAction, onUpdate: NoAction)
+  material_requisitions_purchase_orders_tenant_id_project_id_discipline_id_mr_idTomaterial_requisitions     MaterialRequisition?   @relation("purchase_orders_tenant_id_project_id_discipline_id_mr_idTomaterial_requisitions", fields: [tenant_id, project_id, discipline_id, mr_id], references: [tenant_id, project_id, discipline_id, id], onDelete: NoAction, onUpdate: NoAction)
+  material_requisitions_purchase_orders_tenant_id_project_id_discipline_id_source_idTomaterial_requisitions MaterialRequisition?   @relation("purchase_orders_tenant_id_project_id_discipline_id_source_idTomaterial_requisitions", fields: [tenant_id, project_id, discipline_id, source_id], references: [tenant_id, project_id, discipline_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([tenant_id, project_id, discipline_id, id])
+  @@index([tenant_id, project_id, discipline_id, deleted], map: "scope_purchase_orders")
+  @@map("purchase_orders")
+}
+
+model TaxonomyGroup {
+  tenant_id      String?
+  tenant         Tenant?        @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id             String         @id
+  name           String
+  taxonomy_parts TaxonomyPart[]
+
+  @@map("taxonomy_groups")
+}
+
+model TaxonomyPart {
+  tenant_id       String?
+  tenant          Tenant?         @relation(fields: [tenant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id              String          @id
+  group_id        String
+  name            String
+  commodity_codes CommodityCode[]
+  taxonomy_groups TaxonomyGroup   @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("taxonomy_parts")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model WbsNode {
+  id              String    @id
+  tenant_id       String
+  project_id      String
+  parent_id       String?
+  name            String
+  level           Int
+  bom_items       BomItem[]
+  projects        Project   @relation(fields: [tenant_id, project_id], references: [tenant_id, id], onDelete: NoAction, onUpdate: NoAction)
+  wbs_nodes       WbsNode?  @relation("wbs_nodesTowbs_nodes", fields: [tenant_id, project_id, parent_id], references: [tenant_id, project_id, id], onDelete: NoAction, onUpdate: NoAction)
+  other_wbs_nodes WbsNode[] @relation("wbs_nodesTowbs_nodes")
+
+  @@unique([tenant_id, project_id, id])
+  @@map("wbs_nodes")
 }

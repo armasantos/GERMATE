@@ -143,6 +143,19 @@ function renderWallCalculation(module) {
   const inputs = get('inputs');
   if(window.germateServer){
     get('saveMemory').hidden=!can('calculo','create');
+    if(can('calculo','create')&&activeSession.context.discipline.id==='ALL'){
+      const label=document.createElement('label'),select=document.createElement('select');
+      select.setAttribute('aria-label','Disciplina da memória');
+      select.add(new Option('Disciplina da memória',''));
+      label.append(select);get('saveMemory').before(label);
+      get('saveMemory').disabled=true;
+      authenticatedApi('/api/v1/engineering/disciplines').then(({entries})=>{
+        entries.forEach(entry=>select.add(new Option(entry.name,entry.id)));
+        select.value=previous.discipline_id??'';
+        const sync=()=>{states[module].discipline_id=select.value;get('saveMemory').disabled=!select.value;};
+        select.onchange=sync;sync();
+      }).catch(error=>{get('calcStatus').textContent=error.message;});
+    }
     get('emit').hidden=true;
     get('exportSpec').hidden=!can('relatorios','export');
     get('print').hidden=!can('relatorios','export');
@@ -203,7 +216,7 @@ function renderWallCalculation(module) {
     }
     const valid=inputs.checkValidity() && factors;
         states[module]={...Object.fromEntries(fields.map(key=>[key,get(key).value])),
-      batch:[...selected],schedules:{...schedules},custom:{...custom},focus:activeSize};
+      batch:[...selected],schedules:{...schedules},custom:{...custom},focus:activeSize,discipline_id:states[module]?.discipline_id};
     let calculated;
     if(valid)try{calculated=engineeringCalculators.wallConditions(base,module,states[module]);}catch{}
     rowsBySize.clear();
