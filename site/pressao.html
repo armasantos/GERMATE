@@ -16,25 +16,27 @@ main{padding:18px;max-width:1800px;margin:auto}.warning{background:#fff3cd;borde
 <body>
 <style>
 .sheet .insuficiente{background:#ffb4b4}.sheet .flange-val{background:var(--green)}.sheet .temp input{width:75px}
-.controls{grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}.sheet{min-width:900px}
+.controls{grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}.sheet{min-width:900px}
 select{max-width:100%} details{margin:12px 0}.note{font-size:12px}.sheet .pipe-val{font-variant-numeric:tabular-nums}
+button:disabled,select:disabled,input:disabled{cursor:default;opacity:.75}
 </style>
 <header><div><h1>Pressão máxima admissível — Tubulação × Flange</h1><p>Bases aprovadas v11 · ASME B31.3-2024, B36.10-2022 e B16.5-2025</p></div></header>
 <main>
-<section class="controls">
+<p class="warning" id="dataStatus" role="status">Prévia da interface. A seleção dos materiais e os resultados ficam disponíveis no ambiente autenticado do GERMATE.</p>
+<fieldset class="controls" id="pressureControls" aria-label="Dados de entrada" disabled>
  <div class="field"><label for="pipe">Material da tubulação</label><select id="pipe"></select></div>
  <div class="field"><label for="flange">Material do flange</label><select id="flange"></select></div>
  <div class="field"><label for="class">Classe do flange</label><select id="class"></select></div>
  <div class="field"><label for="corrosion">Sobreespessura de corrosão (mm)</label><input id="corrosion" type="number" min="0" step="0.1" value="1.6"></div>
  <div class="field"><label for="tolerance">Tolerância negativa de parede (%)</label><input id="tolerance" type="number" min="0" max="99" step="0.1" value="12.5"></div>
  <div class="field"><label for="w">Fator W aplicável às temperaturas</label><input id="w" type="number" min="0.01" max="1" step="0.01"></div>
-</section>
+</fieldset>
 <p class="note" id="source"></p>
 <details id="catalog"><summary>Correlação entre tubos, flanges e conexões</summary>
 <p>Cadastro de referência do projeto. A correlação não qualifica o conjunto nem define sua pressão admissível.</p>
-<label for="catalogSheet">Tabela</label> <select id="catalogSheet"><option>Correlação Tubos x Flanges</option><option>Notas Técnicas</option></select>
-<button type="button" class="btn secondary" id="catalogAdd">Adicionar linha</button>
-<p class="note" id="catalogStatus" role="status">As alterações são salvas neste navegador.</p>
+<label for="catalogSheet">Tabela</label> <select id="catalogSheet" disabled><option>Correlação Tubos x Flanges</option><option>Notas Técnicas</option></select>
+<button type="button" class="btn secondary" id="catalogAdd" disabled>Adicionar linha</button>
+<p class="note" id="catalogStatus" role="status">Consulte a tabela no ambiente autenticado.</p>
 <div style="overflow:auto"><table id="catalogTable"><thead></thead><tbody></tbody></table></div>
 <dialog id="catalogEditor"><form id="catalogForm"><h2 id="catalogTitle"></h2><div id="catalogFields"></div>
 <button class="btn" type="submit">Salvar</button> <button type="button" class="btn secondary" id="catalogCancel">Cancelar</button></form></dialog>
@@ -45,27 +47,50 @@ select{max-width:100%} details{margin:12px 0}.note{font-size:12px}.sheet .pipe-v
 </style>
 <details><summary>Notas do grupo do flange e condições de cálculo</summary><p id="flangeNotes"></p><p class="note">Confira as restrições do material e os limites mínimos de temperatura. A pressão do tubo usa a parede nominal descontada da tolerância e da corrosão. A equação (3a) é aplicada com t &lt; D/6 e P/SE ≤ 0,385. Os valores indisponíveis aparecem como “—”.</p></details>
 <div class="sheet-wrap"><table class="sheet"><thead id="head"></thead><tbody id="body"></tbody></table></div>
-<div class="actions"><select id="pressureDiscipline" aria-label="Disciplina da memória" hidden></select><button class="btn primary" id="savePressure" hidden>Salvar memória</button><button class="btn secondary" id="addPipe">Adicionar coluna de tubo</button><button class="btn secondary" id="removePipe">Remover última coluna</button><button class="btn secondary" id="addTemp">Adicionar temperatura</button><button class="btn secondary" onclick="window.print()">Imprimir / salvar PDF</button></div>
+<div class="actions"><select id="pressureDiscipline" aria-label="Disciplina da memória" hidden></select><button class="btn primary" id="savePressure" hidden>Salvar memória</button><button class="btn secondary" id="addPipe" disabled>Adicionar coluna de tubo</button><button class="btn secondary" id="removePipe" disabled>Remover última coluna</button><button class="btn secondary" id="addTemp" disabled>Adicionar temperatura</button><button class="btn secondary" id="printPressure" onclick="window.print()" disabled>Imprimir / salvar PDF</button></div>
 <p class="note" id="status" aria-live="polite"></p>
 </main>
+<script src="session.js"></script>
 <script src="normative-client.js"></script>
 <script src="engineering-calculators.js"></script>
 <script>
 (async function(){
-let data;
-try { data = await loadNormative(["schedules","materials","flanges"]); }
-catch(error) { document.querySelector("main").replaceChildren(error.message); return; }
-
 const $ = id => document.getElementById(id);
 const classes = [150,300,400,600,900,1500,2500];
+const initialSizes = ['2','4','6','8','10','12','14'];
+const temperatures = [38,100,150,200,250,300];
+function renderPreview(){
+  for(const id of ['pipe','flange'])$(id).add(new Option('Selecione no ambiente autenticado',''));
+  $('class').add(new Option('900','900'));
+  $('w').value='1';
+  $('head').innerHTML='<tr><th class="main-title" colspan="'+(initialSizes.length+3)+'">Pressão máxima admissível (kgf/cm²)</th></tr>'+
+    '<tr class="spec"><th scope="row">ØN</th>'+initialSizes.map(size=>'<th scope="col">'+size+'″</th>').join('')+
+    '<th scope="col" class="flange-head" rowspan="4">FLANGE<br>Classe 900</th><th scope="col" class="minor-head" rowspan="4">MENOR VALOR</th></tr>'+
+    ['Identificação / SCH / Parede (pol)','Parede nominal (mm)','Ø externo (mm)'].map(label=>
+      '<tr class="spec"><th scope="row">'+label+'</th>'+'<td>—</td>'.repeat(initialSizes.length)+'</tr>').join('');
+  $('body').innerHTML=temperatures.map(temperature=>'<tr><th scope="row" class="temp">'+temperature+' °C</th>'+
+    '<td class="pipe-val">—</td>'.repeat(initialSizes.length)+'<td class="flange-val">—</td><td class="min-val">—</td></tr>').join('');
+}
+renderPreview();
+if(!window.germateServer)return;
+
+$('dataStatus').textContent='Carregando as bases normativas…';
+let data;
+try{data=await loadNormative(['schedules','materials','flanges']);}
+catch(error){$('dataStatus').textContent=error.message;return;}
+$('dataStatus').hidden=true;
+$('pressureControls').disabled=false;
+$('catalogSheet').disabled=false;
+$('catalogStatus').textContent='Catálogo de referência para consulta.';
+$('printPressure').disabled=false;
+
 const fmt = n => n == null ? '—' : n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const nps = [...new Set(data.dimensions.map(d=>d[0]))];
-const cols = ['2','4','6','8','10','12','14'].map(n => {
+const cols = initialSizes.map(n => {
   const size = nps.find(d=>d.startsWith(n+' ('));
   const wall = data.dimensions.findIndex(d=>d[0]===size && String(d[2])==='40');
   return {size,wall};
 });
-const temperatures = [38,100,150,200,250,300];
 function addOptions(select, list, selected){
   select.replaceChildren(...list.map(([value,label])=>new Option(label,value,false,String(value)===String(selected))));
 }
