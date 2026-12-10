@@ -242,7 +242,7 @@ function route() {
   get('calculationNav').hidden = !inCalculation;
   if (inCalculation) renderCalculationNav(id);
   const wallCalculation = ['b313','b314','b318','nbr15280','nbr12712'].includes(id);
-  document.body.classList.toggle('wall-calculation', wallCalculation || id==='pressao');
+  document.body.classList.toggle('wall-calculation', wallCalculation);
   for (const link of get('nav').querySelectorAll('a')) {
     if (link.hash==='#'+id) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
@@ -251,7 +251,8 @@ function route() {
   if (id==='inicio') home();
   else if (id==='calculo' || id==='historico') calculationDashboard(id==='historico');
   else if (id==='base') catalog();
-  else if (id==='pressao') renderPressure();
+  else if (id==='pressao') page.innerHTML='<h1>Pressão máxima admissível</h1><p class="intro">Tubulação × Flange · Comparação por bitola e temperatura</p>'+
+    '<p><a class="primary" href="pressao.html">Abrir calculadora em página inteira</a></p><iframe src="pressao.html" title="Pressão máxima admissível — Tubulação × Flange"></iframe>';
   else if (wallCalculation) renderWallCalculation(id);
   else calculator(...selected);
   window.scrollTo(0,0);
