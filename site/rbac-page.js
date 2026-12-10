@@ -16,7 +16,7 @@
     const grants=permissions.split(' ');
     return modules.map(([id,label],index)=>{
       const p=grants[index];
-      const discipline=p==='-'?'—':key==='ADMIN_SISTEMA'?'Global':id==='admin'?'Equipe da disciplina':'Disciplina vinculada';
+      const discipline=p==='-'?'—':id==='admin'&&key==='COORD_ENGENHARIA'?'Equipe da disciplina':'Disciplina vinculada';
       const summary=p.includes('X')?'Exportação liberada':p.includes('A')?'Com aprovação':p==='R'?'Somente leitura':p==='-'?'Sem acesso':'Operacional';
       return [label,...letters.map(letter=>p.includes(letter)?'✓':'—'),discipline,summary];
     });
@@ -30,6 +30,12 @@
     get('roleCount').textContent=counts.has(key)?counts.get(key)+' usuário(s) vinculado(s)':'Usuários vinculados: '+(window.germateServer?'0':'indisponível na demonstração');
     get('roleScope').textContent=scope;
     get('matrix').replaceChildren(table(headers,matrixRows()));
+    for(const row of get('matrix').querySelectorAll('tbody tr'))for(let j=1;j<=5;j++){
+      const cell=row.cells[j], check=document.createElement('input');
+      check.type='checkbox';check.disabled=true;check.checked=cell.textContent==='✓';
+      check.setAttribute('aria-label',headers[j]+' · '+row.cells[0].textContent);
+      cell.replaceChildren(check);
+    }
   }
   roles.forEach(([key],i)=>{
     const button=document.createElement('button');button.type='button';button.textContent=key;
@@ -49,28 +55,9 @@
   else Promise.all([api('/auth/session'),api('/api/rbac')]).then(([session,data])=>{
     get('rbacUser').textContent=session.user.name;
     counts=new Map(data.counts.map(row=>[row.role_id,row.count]));scope='Resumo no escopo '+data.scope+'.';
-    const audit=get('auditButton');
-    audit.hidden=session.context.role.code!=='ADMIN_SISTEMA';
-    const team=get('teamButton');
-    team.hidden=false;
-    team.onclick=async()=>{
-      try {
-        const {team:members}=await api('/api/team');
-        get('adminDialogTitle').textContent='Equipe do contexto ativo';
-        get('auditRows').replaceChildren(table(['Nome','Matrícula','Perfil'],members.map(r=>[r.name,r.registration,r.role_id])));
-        get('auditDialog').showModal();
-      }catch(error){get('rbacStatus').textContent=error.message;}
-    };
-    audit.onclick=async()=>{
-      try {
-        const {logs}=await api('/api/audit');
-        get('adminDialogTitle').textContent='Trilha de Auditoria';
-        get('auditRows').replaceChildren(table(['Data','Usuário','Módulo','Ação','IP','Anterior','Novo'],
-          logs.map(r=>[new Date(r.timestamp).toLocaleString('pt-BR'),r.user_id,r.module,r.action,r.ip_address,r.valor_anterior,r.valor_novo])));
-        get('auditDialog').showModal();
-      }catch(error){get('rbacStatus').textContent=error.message;}
-    };
+    configureAdminViews({session,api,table});
     render();
   }).catch(error=>{get('rbacStatus').textContent=error.message;});
+  if(!window.germateServer)configureAdminViews({session:null,api,table});
   render();
 })();

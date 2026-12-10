@@ -199,12 +199,12 @@ const homeModules = [
   ['base','catalog','Catálogo','Base de materiais e componentes',base.materials.length.toLocaleString('pt-BR')+' itens cadastrados'],
   ['pressao','spec','ESPEC','Normas e especificações técnicas','Normas e padrões técnicos'],
   ['calculo','math','Cálculo','Dimensionamento e listas técnicas','Dimensionamento e tensões'],
-  [null,'bom','BOM','Listas de materiais e estruturas','Estruturas técnicas'],
-  [null,'requests','Requisições','Solicitações de compra e insumos','Nova requisição'],
-  [null,'supply','Suprimentos','Compras, cotações e estoque','Requisições e pedidos'],
-  [null,'tracking','Diligenciamento','Acompanhamento de entregas e prazos','Status de fornecedores'],
-  [null,'site','Site','Gestão de obras e canteiros','Canteiros de obras ativos'],
-  [null,'reports','Relatórios','Indicadores, métricas e exportação','Painel gerencial'],
+  ['bom','bom','BOM','Listas de materiais e estruturas','Estruturas técnicas'],
+  ['mr','requests','Requisições','Solicitações de compra e insumos','Requisições de materiais'],
+  ['po','supply','Suprimentos','Compras, cotações e estoque','Ordens de compra'],
+  ['diligenciamento','tracking','Diligenciamento','Acompanhamento de entregas e prazos','Status de fornecedores'],
+  ['site','site','Site','Gestão de obras e canteiros','Materiais de campo'],
+  ['relatorios','reports','Relatórios','Indicadores, métricas e exportação','Painel gerencial'],
   ['rbac.html','admin','Administração','Usuários, permissões e configurações','Controle de acessos']
 ];
 let activeSession = null;
@@ -222,27 +222,35 @@ async function authenticatedApi(path,options){
   return data;
 }
 function home() {
-  page.innerHTML = '<section class="module-intro"><h1>Selecione um Módulo</h1><p>Acesse os módulos e ferramentas do sistema</p></section><div class="module-grid">'+
+  page.innerHTML = '<section class="module-intro"><h1>Selecione um Módulo</h1><p>Acesse os módulos e ferramentas do sistema</p><p id="portalContext" hidden></p></section><div class="module-grid">'+
     homeModules.filter(([,art])=>can(cardPermissions[art])).map(([href,art,title,desc,action])=>{
       const access = href==='base' ? '<span class="access">Acessar módulo</span>' : '<i aria-hidden="true"></i>';
       const content = '<img class="module-icon" src="modulo-'+art+'.png" alt=""><h2>'+title+'</h2><p>'+desc+'</p><div class="module-action"><span>'+action+'</span>'+access+'</div>';
       return href ? '<a class="module-card" href="'+(art==='admin'?href:'#'+href)+'">'+content+'</a>' :
         '<article class="module-card unavailable" aria-disabled="true" title="Módulo indisponível">'+content+'</article>';
     }).join('')+'</div>';
+  if(activeSession){
+    const context=get('portalContext');
+    context.textContent=activeSession.context.project.name+' · '+activeSession.context.discipline.name;
+    context.hidden=false;
+  }
 }
 function route() {
-  const selected = modules.find(m=>m[0]===location.hash.slice(1));
-  const id = selected?.[0] || (['#calculo','#historico'].includes(location.hash) ? location.hash.slice(1) : 'inicio');
-  const required = id==='base'?'catalogo':id==='pressao'?'espec':id==='inicio'?null:'calculo';
+  const requested = location.hash.slice(1);
+  const selected = modules.find(m=>m[0]===requested);
+  const tool = Object.hasOwn(engineeringScreens,requested);
+  const operational = ['bom','mr','po','diligenciamento','site','relatorios'].includes(requested);
+  const id = selected?.[0] || (tool || operational || ['calculo','historico'].includes(requested) ? requested : 'inicio');
+  const required = id==='base'?'catalogo':id==='pressao'?'espec':id==='inicio'?null:operational?id:'calculo';
   if(required && !can(required)){location.hash='inicio';return;}
-  const inCalculation = id!=='inicio' && id!=='base';
+  const inCalculation = id!=='inicio' && id!=='base' && !operational;
   document.body.classList.toggle('home', id==='inicio');
   document.body.classList.toggle('calculation', inCalculation);
   get('nav').hidden = id==='inicio' || inCalculation;
   get('calculationNav').hidden = !inCalculation;
   if (inCalculation) renderCalculationNav(id);
   const wallCalculation = ['b313','b314','b318','nbr15280','nbr12712'].includes(id);
-  document.body.classList.toggle('wall-calculation', wallCalculation);
+  document.body.classList.toggle('wall-calculation', wallCalculation || tool);
   for (const link of get('nav').querySelectorAll('a')) {
     if (link.hash==='#'+id) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
@@ -254,6 +262,8 @@ function route() {
   else if (id==='pressao') page.innerHTML='<h1>Pressão máxima admissível</h1><p class="intro">Tubulação × Flange · Comparação por bitola e temperatura</p>'+
     '<p><a class="primary" href="pressao.html">Abrir calculadora em página inteira</a></p><iframe src="pressao.html" title="Pressão máxima admissível — Tubulação × Flange"></iframe>';
   else if (wallCalculation) renderWallCalculation(id);
+  else if (tool) renderEngineeringScreen(id);
+  else if (operational) renderOperationalScreen(id);
   else calculator(...selected);
   window.scrollTo(0,0);
 }

@@ -3,16 +3,23 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GERMATE — Perfis de Acesso e Permissões</title>
 <link rel="stylesheet" href="access.css">
+<link rel="stylesheet" href="telas.css">
 <body class="rbac">
   <header class="rbac-header"><a class="access-brand" href="index.html#inicio"><img src="modulo-brand.png" alt=""><span><strong>GERMATE</strong><small>GERENCIADOR DE MATERIAIS</small></span></a><span id="rbacUser"></span></header>
-  <aside class="rbac-nav">
+  <aside class="rbac-nav" aria-label="Administração">
     <h2>Administração</h2>
-    <p aria-current="page">Perfis de Acesso &amp; Permissões</p>
-    <button type="button" id="teamButton" hidden>Usuários &amp; Equipes</button>
-    <button type="button" id="auditButton" hidden>Trilha de Auditoria</button>
+    <a href="#visao">Visão Geral &amp; Parâmetros</a>
+    <a href="#usuarios">Usuários &amp; Equipes</a>
+    <a href="#rbac">Perfis de Acesso &amp; Permissões</a>
+    <a href="#projetos">Projetos &amp; Contratos</a>
+    <a href="#disciplinas">Disciplinas &amp; Centros de Custo</a>
+    <a href="#auditoria" id="auditNav">Trilha de Auditoria</a>
+    <a href="#integracoes">Integrações &amp; API</a>
     <a href="index.html#inicio">Voltar para o GERMATE</a>
   </aside>
   <main class="rbac-main">
+    <div id="adminView" hidden></div>
+    <div id="rbacMatrixView">
     <div class="rbac-crumb">GERMATE › Administração › <strong>Perfis de Acesso &amp; Permissões (RBAC)</strong></div>
     <div class="rbac-heading"><div><h1>Matriz de Perfis de Acesso e Permissões (RBAC)</h1><p>Permissões por módulo, projeto e disciplina</p></div><button id="exportMatrix" type="button">Exportar Matriz</button></div>
     <div class="role-list" id="roleList" aria-label="Perfis de acesso"></div>
@@ -29,8 +36,8 @@
       </section>
     </div>
     <p class="rbac-note" id="rbacStatus" role="status"></p>
+    </div>
   </main>
-  <dialog id="auditDialog"><h2 id="adminDialogTitle">Trilha de Auditoria</h2><div class="rbac-table" id="auditRows"></div><form method="dialog"><button>Fechar</button></form></dialog>
-  <script src="session.js"></script><script src="rbac-policy.js"></script><script src="rbac-page.js"></script>
+  <script src="session.js"></script><script src="rbac-policy.js"></script><script src="admin-views.js"></script><script src="rbac-page.js"></script>
 </body>
 </html>

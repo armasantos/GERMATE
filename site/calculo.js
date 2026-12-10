@@ -53,10 +53,10 @@ function renderCalculationNav(id) {
     ['b318','ASME B31.8 — Dutos de Transporte de Gás'],
     ['nbr15280','ABNT NBR 15280-1 — Dutos Terrestres (Projeto)'],
     ['nbr12712','ABNT NBR 12712 — Redes de Distribuição de Gás'],
-    ['pressao','Pressão Máxima Admissível (Tubulação × Flange)']].filter(([key])=>key==='pressao'?can('espec'):can('calculo')).map(([key,title])=>
+    ['pressao','Pressão Máxima Admissível (Tubulação × Flange)'],
+    ...Object.entries(engineeringScreens).map(([key,screen])=>[key,screen.title])].filter(([key])=>key==='pressao'?can('espec'):can('calculo')).map(([key,title])=>
       '<a href="#'+key+'"'+(key===id?' aria-current="page"':'')+'>'+title+
-      (key===id && ['b313','b314','b318','nbr15280','nbr12712'].includes(key)?'<strong class="calc-active-badge" aria-hidden="true">ACTIVE</strong>':'')+'</a>').join('')+
-    '<span>Vão Livre Máximo / Span de Tubulações</span><span>Flexibilidade, Dilatação &amp; Cargas Térmicas</span><span>Perda de Carga / Hidráulica</span></div></details>'+
+      (key===id && key!=='calculo'?'<strong class="calc-active-badge" aria-hidden="true">ACTIVE</strong>':'')+'</a>').join('')+'</div></details>'+
     '<details><summary>Vasos de Pressão (ASME VIII)</summary><p>Módulo indisponível.</p></details>'+
     (can('espec')?'<details><summary>Flanges e Conexões</summary><a href="#pressao">Tubulação × Flange</a></details>':'')+
     '<details><summary>Estrutura e Suportes</summary><p>Módulo indisponível.</p></details>'+
@@ -81,7 +81,9 @@ function calculationDashboard(historyOnly) {
     '<div class="calc-tools">'+calculationTools.filter(([key])=>key!=='pressao'||can('espec')).map(([key,title,tag,formula,description])=>
       '<article class="calc-tile"><img src="calculo-'+key+'.png" alt=""><div><h2>'+title+'</h2><span class="calc-tag">'+tag+
       '</span>'+(formula?'<p class="calc-formula">'+formula+'</p>':'')+'<p>'+description+'</p></div>'+
-      '<a class="primary" href="#'+key+'" aria-label="Iniciar cálculo: '+title+'">Iniciar Cálculo <span aria-hidden="true">→</span></a></article>').join('')+'</div>')+
+      '<a class="primary" href="#'+key+'" aria-label="Iniciar cálculo: '+title+'">Iniciar Cálculo <span aria-hidden="true">→</span></a></article>').join('')+'</div>'+
+    '<section class="wall-panel"><h2>Vão, Flexibilidade e Hidráulica</h2><div class="wall-toolbar technical-links">'+
+    Object.entries(engineeringScreens).map(([key,screen])=>'<a href="#'+key+'">'+screen.title+'</a>').join('')+'</div></section>')+
     '<section class="calc-history"><h2>Últimos Cálculos Realizados</h2><div class="grid" id="memoryTable"></div></section></div>';
   const manage=window.germateServer && historyOnly && (can('calculo','approve')||can('calculo','create'));
   const list = table(['Nome','Módulo','Descrição','Autor','Data','Status',...(manage?['Ações']:[])],records.map(r=>[
