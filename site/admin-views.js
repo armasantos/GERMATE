@@ -2,7 +2,8 @@ function configureAdminViews({session,api,table}){
   const view=document.getElementById('adminView'), matrix=document.getElementById('rbacMatrixView');
   const admin=session?.context.role.code==='ADMIN_SISTEMA';
   const auditNav=document.getElementById('auditNav');
-  auditNav.hidden=Boolean(session)&&!admin;
+  const canAudit=admin||session?.context.role.code==='COORD_ENGENHARIA';
+  auditNav.hidden=Boolean(session)&&!canAudit;
   const screens={
     visao:['Visão Geral & Parâmetros','Unidades, governança e referências técnicas do GERMATE.'],
     usuarios:['Usuários & Equipes','Equipe vinculada à disciplina e ao projeto ativos.'],
@@ -32,7 +33,7 @@ function configureAdminViews({session,api,table}){
   async function route(){
     const ticket=++generation;
     let key=location.hash.slice(1);
-    if(!Object.hasOwn(screens,key) || (key==='auditoria' && session && !admin))key='rbac';
+    if(!Object.hasOwn(screens,key) || (key==='auditoria' && session && !canAudit))key='rbac';
     matrix.hidden=key!=='rbac';view.hidden=key==='rbac';
     document.querySelectorAll('.rbac-nav a[href^="#"]').forEach(link=>{
       if(link.hash==='#'+key)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
@@ -40,7 +41,7 @@ function configureAdminViews({session,api,table}){
     if(key==='rbac')return;
     if(key==='visao'){
       const [body]=layout(key,'Configurações do projeto','A edição de parâmetros por projeto está pendente.');
-      appendTable(body,['Parâmetro','Padrão das telas'],[['Pressão','kgf/cm²'],['Diâmetros e espessuras','mm'],['Temperatura','°C'],['Massa linear','kg/m'],['Faixa de espessura','½″ a 36″']]);
+      appendTable(body,['Parâmetro','Padrão das telas'],[['Pressão','kgf/cm²'],['Diâmetros e espessuras','mm'],['Temperatura','°C'],['Massa linear','kg/m'],['Faixa de espessura','½″ a 80″']]);
     }else if(key==='usuarios'){
       const [body]=layout(key,'Delegação Temporária de Alçada','A gestão de delegações, registros profissionais e MFA está pendente.');
       if(!session){body.textContent='A lista de usuários está disponível no servidor autenticado.';return;}

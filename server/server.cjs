@@ -6,6 +6,9 @@ const {DatabaseSync} = require('node:sqlite');
 const site = ['../site','../dist'].map(p=>path.resolve(__dirname,p)).find(p=>fs.existsSync(path.join(p,'rbac-policy.js')));
 const {modules,roles,actions,codes} = require(path.join(site,'rbac-policy.js'));
 const {hashPassword,verifyPassword,signSession,readSession,checkPermission,context,ttl} = require('./auth.cjs');
+const {loadDataset,sections}=require('./normative.cjs');
+const {verifyCalculation,digest}=require('./calculation-verification.cjs');
+const {nestedDiff}=require('./audit-diff.cjs');
 const protectedModules = new Set(['calculo','espec','bom','mr']);
 const roleModules = new Map(modules.map(([id])=>[id,new Set(Object.values(actions))]));
 const approved = record => ['APROVADO','EMITIDO'].includes(record.status);
@@ -15,9 +18,9 @@ const invalidHash = '00000000000000000000000000000000:'+ '00'.repeat(64);
 const dbPath = process.env.GERMATE_DB || path.resolve(__dirname,'germate.sqlite');
 
 class ResponseError extends Error {
-  constructor(status,message){super(message);this.status=status;}
+  constructor(status,message,code){super(message);this.status=status;this.code=code;}
 }
-const fail = (status,message)=>{throw new ResponseError(status,message);};
+const fail = (status,message,code)=>{throw new ResponseError(status,message,code);};
 
 async function seed(db) {
   await transaction(db,async tx=>{
@@ -108,7 +111,7 @@ async function readJson(req){
   return data;
 }
 
-function serve({db,secret,origin,secure}) {
+function serve({db,secret,origin,secure,dataset=loadDataset()}) {
   if(Buffer.byteLength(secret||'')<32)throw Error('Configure GERMATE_JWT_SECRET com pelo menos 32 bytes aleatórios.');
   const originUrl=new URL(origin);
   if(originUrl.origin!==origin || (secure && originUrl.protocol!=='https:') ||
@@ -148,8 +151,7 @@ function serve({db,secret,origin,secure}) {
   function snapshot(row){return row?{...row,data:JSON.parse(row.data)}:null;}
   async function audit(claims,ip,module,action,id,before,after,connection,userAgent){
     const previous=snapshot(before), next=snapshot(after);
-    const changed=[...new Set([...Object.keys(previous||{}),...Object.keys(next||{})])]
-      .filter(key=>JSON.stringify(previous?.[key])!==JSON.stringify(next?.[key]));
+    const changed=nestedDiff(previous,next);
     await connection.prepare(`INSERT INTO audit_logs(user_id,timestamp,ip_address,tenant_id,project_id,discipline_id,module,action,record_id,valor_anterior,valor_novo,user_agent,changed_fields)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(claims.sub,new Date().toISOString(),ip,...context(claims),module,action,id,
       previous?JSON.stringify(previous):null,next?JSON.stringify(next):null,userAgent?.slice(0,512)||null,JSON.stringify(changed));
@@ -163,7 +165,7 @@ function serve({db,secret,origin,secure}) {
     const [,module,id,operation]=url.pathname.match(/^\/api\/records\/([a-z]+)(?:\/([a-f0-9-]+)(?:\/(approve|issue|revise))?)?$/)||[];
     if(!roleModules.has(module)||['admin','relatorios'].includes(module))fail(404,'Módulo indisponível.');
     const action=req.method==='GET'&&!operation?'read':req.method==='POST'?(operation==='revise'||!id?'create':operation?'approve':null):
-      id&&!operation&&req.method==='PATCH'?'update':id&&!operation&&req.method==='DELETE'?'delete':null;
+      id&&!operation&&['PATCH','PUT'].includes(req.method)?'update':id&&!operation&&req.method==='DELETE'?'delete':null;
     if(!action)fail(405,'Operação indisponível.');
     const {claims}=await authorize(req,module,action);
     if(action==='read'){
@@ -178,6 +180,18 @@ function serve({db,secret,origin,secure}) {
       const before=id?await lookup(id,module,claims,tx):null;
       const newId=(action==='create')?randomUUID():id;
       let mr;
+      let verified;
+      if(module==='calculo' && (action==='approve'||action==='update'||(action==='create'&&!before))){
+        if(before&&approved(before))fail(409,'Registro finalizado. Use Nova Revisão.');
+        const payload=action==='approve'?JSON.parse(before.data):JSON.parse(documentInput(body)[1]);
+        verified=verifyCalculation(dataset,payload,claims.sub);
+        if(verified.error){
+          if(verified.status===422)await audit(claims,ip,module,'CALCULATION_MISMATCH',id??null,before,{data:JSON.stringify({
+            operation:operation||action,reason:verified.error,submittedHash:digest(payload),normativeDatasetVersion:dataset.normativeDatasetVersion
+          })},tx,userAgent);
+          return {verificationError:verified};
+        }
+      }
       if(module==='po' && (action==='create' || action==='approve')){
         const mrId=before?.mr_id ?? body?.mr_id;
         if(typeof mrId!=='string')fail(400,'Informe a MR vinculada.');
@@ -198,21 +212,28 @@ function serve({db,secret,origin,secure}) {
         if(before && await tx.prepare('SELECT 1 FROM records WHERE previous_id=?').get(before.id))fail(409,'Já existe revisão desse registro.');
         const [title,data]=before?[before.title,before.data]:documentInput(body);
         await tx.prepare(`INSERT INTO records(id,tenant_id,project_id,discipline_id,module,title,data,status,created_by,revision,previous_id,mr_id)
-          VALUES (?,?,?,?,?,?,?,'RASCUNHO',?,?,?,?)`).run(newId,...context(claims),module,title,data,claims.sub,(before?.revision||0)+1,before?.id||null,mr?.id??null);
+          VALUES (?,?,?,?,?,?,?,'RASCUNHO',?,?,?,?)`).run(newId,...context(claims),module,title,verified?JSON.stringify(verified.data):data,claims.sub,(before?.revision||0)+1,before?.id||null,mr?.id??null);
       }else if(action==='approve'){
         if(module==='mr' && claims.role_id==='COMPRADOR_SUPRIMENTOS')fail(403,'Aprovação de MR pertence à engenharia.');
         const next=operation==='issue'?'EMITIDO':'APROVADO';
         if(approved(before))fail(409,'Registro já aprovado ou emitido.');
-        await tx.prepare('UPDATE records SET status=?,approved_by=? WHERE id=?').run(next,claims.sub,id);
+        await tx.prepare('UPDATE records SET status=?,approved_by=?,data=? WHERE id=?').run(next,claims.sub,verified?JSON.stringify(verified.data):before.data,id);
       }else{
         if(protectedModules.has(module)&&approved(before))fail(409,'Registro finalizado. Use Nova Revisão.');
         if(action==='delete')await tx.prepare('UPDATE records SET deleted=1 WHERE id=?').run(id);
-        else await tx.prepare('UPDATE records SET title=?,data=? WHERE id=?').run(...documentInput(body),id);
+        else{
+          const [title,data]=documentInput(body);
+          await tx.prepare('UPDATE records SET title=?,data=? WHERE id=?').run(title,verified?JSON.stringify(verified.data):data,id);
+        }
       }
       const after=await tx.prepare('SELECT * FROM records WHERE id=?').get(newId);
       await audit(claims,ip,module,operation||action,newId,before,after,tx,userAgent);
       return after;
     });
+    if(record?.verificationError){
+      const {status,error}=record.verificationError;
+      fail(status,error,status===422?'CALCULATION_MISMATCH':undefined);
+    }
     if(!record)fail(403,'Segregação de funções: quem criou ou aprovou a MR não pode criar, aprovar ou emitir a PO vinculada.');
     json(res,action==='create'?201:200,snapshot(record));
   }
@@ -270,6 +291,17 @@ function serve({db,secret,origin,secure}) {
         res.setHeader('Set-Cookie','germate_session=; '+cookies+(secure?'; Secure':'')+'; Max-Age=0');
         return json(res,200,{ok:true});
       }
+      if(req.method==='GET'&&pathname.startsWith('/api/v1/normative/')){
+        const part=pathname.slice('/api/v1/normative/'.length);
+        if(!Object.hasOwn(sections,part))fail(404,'Base indisponível.');
+        const {claims}=await authorize(req);
+        const allowed=part==='flanges'?['espec','calculo']:['catalogo','calculo','espec'];
+        const grants=await Promise.all(allowed.map(module=>checkPermission(module,'read')(db,claims)));
+        if(!grants.some(Boolean))fail(403,'Permissão insuficiente para consultar a base.');
+        if(!dataset)fail(503,'Base normativa indisponível.');
+        const data=Object.fromEntries(sections[part].map(key=>[key,dataset[key]]));
+        return json(res,200,{...data,normativeDatasetVersion:dataset.normativeDatasetVersion});
+      }
       if(pathname.startsWith('/api/records'))return await recordRoute(req,res,url,ip);
       if(pathname==='/api/v1/admin/project-config' && ['GET','PUT'].includes(req.method)){
         const writing=req.method==='PUT';
@@ -320,21 +352,25 @@ function serve({db,secret,origin,secure}) {
       }
       if(req.method==='GET'&&pathname==='/api/audit'){
         const {claims}=await authorize(req,'admin','read');
-        if(claims.role_id!=='ADMIN_SISTEMA')fail(403,'A trilha de auditoria exige administração global.');
-        return json(res,200,{logs:await db.prepare('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 500').all()});
+        if(!['ADMIN_SISTEMA','COORD_ENGENHARIA'].includes(claims.role_id))fail(403,'Permissão insuficiente para consultar a trilha.');
+        const logs=claims.role_id==='ADMIN_SISTEMA'?await db.prepare('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 500').all():
+          await db.prepare('SELECT * FROM audit_logs WHERE tenant_id=? AND project_id=? ORDER BY id DESC LIMIT 500').all(claims.tenant_id,claims.project_id);
+        return json(res,200,{logs});
       }
       if(!['GET','HEAD'].includes(req.method)||!/^\/[a-z0-9_.-]*$/.test(pathname))fail(404,'Recurso indisponível.');
       const file=pathname==='/'?'login.html':pathname.slice(1);
       if(file==='session.js')return res.writeHead(200,{'Content-Type':types['.js']}).end('window.germateServer = true;');
       if(file==='rbac.html')await authorize(req,'admin','read');
-      if(file==='pressao.html')await authorize(req,'espec','read');
+      if(file==='pressao.html'){
+        const {claims}=await authorize(req);
+        if(!await checkPermission('espec','read')(db,claims)&&!await checkPermission('calculo','read')(db,claims))fail(403,'Permissão insuficiente.');
+      }
       if(file==='index.html'){
         try{await authorize(req);}catch(error){
           if(error.status!==401)throw error;
           res.writeHead(303,{Location:'/login.html'});return res.end();
         }
       }
-      if(file==='dados.js')await authorize(req);
       const type=types[path.extname(file)], target=path.join(site,file);
       if(!type||!fs.existsSync(target)||!fs.statSync(target).isFile())fail(404,'Recurso indisponível.');
       res.writeHead(200,{'Content-Type':type});
@@ -348,7 +384,7 @@ function serve({db,secret,origin,secure}) {
       }
       fs.createReadStream(target).pipe(res);
     }catch(error){
-      if(error instanceof ResponseError)return json(res,error.status,{error:error.message});
+      if(error instanceof ResponseError)return json(res,error.status,{error:error.message,code:error.code});
       console.error(error);json(res,500,{error:'Falha interna.'});
     }
   });

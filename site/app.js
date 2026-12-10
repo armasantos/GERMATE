@@ -16,9 +16,7 @@ const roleLink = ([id,name]) => '<a href="#'+id+'">'+name+'</a>';
 const options = (select, entries, selected) => select.replaceChildren(
   ...entries.map(([value,label]) => new Option(label,value,false,String(value)===String(selected)))
 );
-const sortedMaterials = base.materials.map((m,i)=>[i,m[0]]).sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'));
-const sizes = [...new Set(base.dimensions.map(d=>d[0]))];
-const wallsBySize = new Map(sizes.map(size=>[size,base.dimensions.filter(d=>d[0]===size).sort((a,b)=>a[6]-b[6])]));
+let base, sortedMaterials, sizes, wallsBySize;
 const defaults = {
   b313: [50,70,1.6,12.5], b314:[100,40,1.5,12.5], b318:[100,40,1.5,12.5],
   nbr15280:[100,40,1.5,12.5], nbr12712:[35,30,1.5,12.5]
@@ -45,22 +43,7 @@ function table(headers,rows) {
   return el;
 }
 
-function lookupStress(material, celsius) {
-  const f = celsius*1.8+32;
-  const minimum = Number(String(material[10]).replace('−','-'));
-  const curve = /^[A-D]$/.test(material[10]) ? material[10] : null;
-  if ((!Number.isFinite(minimum) && !curve) || (Number.isFinite(minimum) && f < minimum) || f > material[11] ||
-      (String(material[9]).split(', ').includes('8a') && f > 366)) return null;
-  const points = base.stress[material[8]+':'+material[7]];
-  const metricGrid = (material[8]>=361 && material[8]<=363) || material[8]>=381;
-  const indices = base.temperatures.flatMap((temp,i)=>
-    (metricGrid ? temp<=700 : ![150,250,350,450,550].includes(temp)) ? [i] : []);
-  const stress = interpolate(f,indices.map(i=>base.temperatures[i]),indices.map(i=>points?.[i]));
-  const category = yCategory(material);
-  const y = category == null ? null : interpolate(f,[900,950,1000,1050,1100,1150,1200,1250],base.y[category],true);
-  if (!(stress>0) || y==null || !(material[12]>0)) return null;
-  return {s:stress*6.894757293,e:material[12],y, category,curve};
-}
+function lookupStress(material,celsius){return engineeringCalculators.lookupEngineeringStress(base,material,celsius);}
 function num(name,id,val,min=0,max='') {
   return '<label>'+name+'<input required type="number" step="any" id="'+id+'" value="'+val+'" min="'+min+'" max="'+max+'"></label>';
 }
@@ -196,7 +179,7 @@ function catalog() {
   draw();
 }
 const homeModules = [
-  ['base','catalog','Catálogo','Base de materiais e componentes',base.materials.length.toLocaleString('pt-BR')+' itens cadastrados'],
+  ['base','catalog','Catálogo','Base de materiais e componentes','Materiais e dimensões'],
   ['pressao','spec','ESPEC','Normas e especificações técnicas','Normas e padrões técnicos'],
   ['calculo','math','Cálculo','Dimensionamento e listas técnicas','Dimensionamento e tensões'],
   ['bom','bom','BOM','Listas de materiais e estruturas','Estruturas técnicas'],
@@ -242,7 +225,7 @@ function route() {
   const tool = Object.hasOwn(engineeringScreens,requested);
   const operational = ['bom','mr','po','diligenciamento','site','relatorios'].includes(requested);
   const id = selected?.[0] || (tool || operational || ['calculo','historico'].includes(requested) ? requested : 'inicio');
-  const required = id==='base'?'catalogo':id==='pressao'?'espec':id==='inicio'?null:operational?id:'calculo';
+  const required = id==='base'?'catalogo':id==='pressao'?(can('espec')?'espec':'calculo'):id==='inicio'?null:operational?id:'calculo';
   if(required && !can(required)){location.hash='inicio';return;}
   const inCalculation = id!=='inicio' && id!=='base' && !operational;
   document.body.classList.toggle('home', id==='inicio');
@@ -259,6 +242,7 @@ function route() {
   get('location').textContent = selected?.[1] || (id==='calculo' ? 'Cálculo' : '');
   if (id==='inicio') home();
   else if (id==='calculo' || id==='historico') calculationDashboard(id==='historico');
+  else if ((id==='base'||wallCalculation)&&!base) page.innerHTML='<h1>Bases normativas</h1><p class="notice">Esta ferramenta requer acesso ao servidor autenticado do GERMATE.</p>';
   else if (id==='base') catalog();
   else if (id==='pressao') page.innerHTML='<h1>Pressão máxima admissível</h1><p class="intro">Tubulação × Flange · Comparação por bitola e temperatura</p>'+
     '<p><a class="primary" href="pressao.html">Abrir calculadora em página inteira</a></p><iframe src="pressao.html" title="Pressão máxima admissível — Tubulação × Flange"></iframe>';
@@ -293,6 +277,12 @@ async function startPortal(){
         try{await authenticatedApi('/auth/logout',{method:'POST'});location.assign('login.html');}
         catch(error){window.alert(error.message);}
       };
+      if(can('catalogo')||can('calculo')){
+        base=await loadNormative(['materials','schedules']);
+        sortedMaterials=base.materials.map((m,i)=>[i,m[0]]).sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'));
+        sizes=[...new Set(base.dimensions.map(d=>d[0]))];
+        wallsBySize=new Map(sizes.map(size=>[size,engineeringCalculators.pipeDimensions(base,size)]));
+      }
       if(can('calculo'))await refreshMemories();
       if(can('calculo'))projectSettings=(await authenticatedApi('/api/v1/admin/project-config')).settings;
     }catch{location.assign('login.html');return;}

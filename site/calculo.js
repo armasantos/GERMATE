@@ -24,6 +24,10 @@ async function saveCalculation(module,title,description,inputs) {
   const record = {module,title,description,inputs,date:date.toISOString(),name:'MC-'+module.toUpperCase()+'-'+date.getTime().toString(36).toUpperCase()};
   if(window.germateServer){
     try{
+      if(base&&['b313','b314','b318','nbr15280','nbr12712'].includes(module)) {
+        record.results=engineeringCalculators.calculateEngineering(base,module,inputs);
+        record.normativeDatasetVersion=base.normativeDatasetVersion;
+      }
       await authenticatedApi('/api/records/calculo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:record.name,data:record})});
       await refreshMemories();location.hash='historico';
     }catch(error){window.alert(error.message);}
@@ -54,7 +58,7 @@ function renderCalculationNav(id) {
     ['nbr15280','ABNT NBR 15280-1 — Dutos Terrestres (Projeto)'],
     ['nbr12712','ABNT NBR 12712 — Redes de Distribuição de Gás'],
     ['pressao','Pressão Máxima Admissível (Tubulação × Flange)'],
-    ...Object.entries(engineeringScreens).map(([key,screen])=>[key,screen.title])].filter(([key])=>key==='pressao'?can('espec'):can('calculo')).map(([key,title])=>
+    ...Object.entries(engineeringScreens).map(([key,screen])=>[key,screen.title])].filter(([key])=>key==='pressao'?(can('espec')||can('calculo')):can('calculo')).map(([key,title])=>
       '<a href="#'+key+'"'+(key===id?' aria-current="page"':'')+'>'+title+
       (key===id && key!=='calculo'?'<strong class="calc-active-badge" aria-hidden="true">ACTIVE</strong>':'')+'</a>').join('')+'</div></details>'+
     '<details><summary>Vasos de Pressão (ASME VIII)</summary><p>Módulo indisponível.</p></details>'+

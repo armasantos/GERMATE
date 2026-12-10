@@ -6,7 +6,7 @@
     "start": "node server.cjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
-    "test": "node --test server.test.cjs"
+    "test": "node --test server.test.cjs engineering.test.cjs"
   },
   "dependencies": {"@prisma/client": "6.19.3"},
   "devDependencies": {"prisma": "6.19.3"}

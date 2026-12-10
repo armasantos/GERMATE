@@ -37,7 +37,7 @@ A resposta de login inclui `expiresIn`, `user`, `context` e os dez itens de `mod
 - `GET /api/records/:module` lista registros no contexto ativo. `POST` cria um registro com `title` e `data`. Em `po`, informe também `mr_id` no corpo.
 - `GET`, `PATCH` e `DELETE /api/records/:module/:id` consultam, editam ou marcam registros para exclusão, conforme a permissão do perfil.
 - `POST /api/records/:module/:id/approve`, `/issue` e `/revise` executam as transições. Uma revisão cria outro registro e referencia o original.
-- `GET /api/rbac` e `/api/team` disponibilizam a consulta de Administração. `GET /api/audit` é exclusivo da administração global.
+- `GET /api/rbac` e `/api/team` disponibilizam a consulta de Administração. `GET /api/audit` dá acesso global ao administrador e acesso ao projeto ativo ao coordenador de engenharia.
 - Mudanças de registros e inserções de auditoria ocorrem na mesma transação. A criação, aprovação e emissão da PO exigem MR aprovada e são bloqueadas para quem criou ou aprovou a MR. O bloqueio gera um evento `SOD_BLOCKED`.
 - `GET /api/v1/admin/project-config` consulta os parâmetros do projeto ativo. `PUT` exige edição de Administração, grava a auditoria e disponibiliza a tolerância e a corrosão padrão para novas memórias de espessura.
 - A interface integra memórias de cálculo e consulta de perfis e auditoria. A matriz exibida é a matriz padrão e o provisionamento de usuários é feito pelo servidor. Os demais fluxos operacionais têm a API de registros como base.
@@ -45,3 +45,15 @@ A resposta de login inclui `expiresIn`, `user`, `context` e os dez itens de `mod
 ## Teste local
 
 Execute `node --test server.test.cjs` para testar o servidor com SQLite em memória. Para iniciar com SQLite local, use `GERMATE_DEV=1`, `GERMATE_JWT_SECRET` e, opcionalmente, `GERMATE_DB`. A origem padrão é `http://127.0.0.1:3000`. O modo local aceita HTTP em loopback.
+
+## Bases normativas de acesso restrito
+
+Copie o pacote aprovado para `server/private/normative-v11.json` no servidor ou defina `GERMATE_NORMATIVE_FILE` com o caminho absoluto de um arquivo privado. Uma cópia local de implantação foi preparada na migração. Em um novo ambiente, é possível reconstruí-la com `node import-normative.cjs <dados.js-legado> <pressao.html-legado> <b16-flanges-norma.json>`, usando arquivos controlados pelo responsável técnico. A consulta e a gravação de cálculos retornam 503 na ausência da base. Proteja a origem com HTTPS e autenticação e configure o arquivo apenas para leitura pelo usuário do serviço.
+
+As rotas GET `/api/v1/normative/schedules`, `/materials` e `/flanges` exigem sessão e permissão e retornam `normativeDatasetVersion`. O GitHub Pages exibe as telas de demonstração e direciona o uso das bases ao servidor autenticado. O pacote privado deve ficar fora do Git e do diretório estático. Versões antigas já publicadas podem permanecer no histórico e em cópias externas.
+
+## Validação das memórias de engenharia
+
+Para gravar memórias, `data` deve conter `module`, `inputs`, `results` e `normativeDatasetVersion`. O servidor recalcula e valida em POST, PUT/PATCH, aprovação e emissão. A tolerância absoluta é 0,0001 nas unidades retornadas. Divergências retornam 422 com código `CALCULATION_MISMATCH` e geram um evento de auditoria. Registros históricos sem a base, entradas ou resultados necessários precisam ser conferidos e atualizados antes da aprovação. O resultado recalculado, o usuário e o hash SHA-256 são gravados na memória.
+
+O motor compartilhado está em `shared/engineeringCalculators.ts`. Execute `node shared/build-engineering.cjs` a partir da raiz para regenerar o script do navegador após alterações. Execute `node --test server/server.test.cjs server/engineering.test.cjs` para rodar a suíte com uma base sintética.

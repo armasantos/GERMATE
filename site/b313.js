@@ -71,8 +71,10 @@ function renderWallCalculation(module) {
   const initialSizes = process ? ['1/2','3/4','1','1 1/2','2','3','4','6','8','10','12'] : gas ?
     ['1/2','3/4','1','1 1/2','2','3','4','8','10','12','14','16'] :
     ['1/2','3/4','1','1 1/2','2','3','4','6','10','12','14','16'];
-  const available = sizes.slice(sizes.indexOf('1/2 (15)'),sizes.indexOf('36 (900)')+1);
   const previous = states[module] || {};
+  const custom = {...previous.custom};
+  const available = [...sizes.slice(sizes.indexOf('1/2 (15)')),...Object.keys(custom)];
+  const getWalls = size=>Object.hasOwn(custom,size)?engineeringCalculators.pipeDimensions(base,size,custom):wallsBySize.get(size);
   const selected = new Set((Array.isArray(previous.batch) ? previous.batch :
     previous.size==='all' ? available : previous.size ? [previous.size] :
     initialSizes.map(n=>available.find(s=>s.startsWith(n+' (')))).filter(size=>available.includes(size)));
@@ -123,9 +125,9 @@ function renderWallCalculation(module) {
     '<li><b>S</b> · '+(process?'tensão admissível do material':'tensão mínima de escoamento (SMYS)')+'</li><li><b>E</b> · fator de junta</li>'+
     (process?'<li><b>W</b> · fator de redução  ·  <b>Y</b> · coeficiente do material</li>':'<li><b>F</b> · fator de projeto <span id="temperatureFactorLegend" hidden> · <b>T</b> · fator de temperatura</span></li>')+
     '<li><b>c</b> · '+(process?'corrosão mais perda por rosca ou escavação':'sobreespessura de corrosão')+'</li></ul></div></section>'+
-    '<section class="wall-panel"><h2>Seleção e Cálculo em Lote por Diâmetro Nominal (½″ a 36″)</h2>'+
-    '<div class="wall-toolbar"><button type="button" id="allSizes">☑ Selecionar Todos (½″ – 36″)</button>'+
-    '<button type="button" id="specRange">Faixa Padrão SPEC (½″ – 24″)</button><button type="button" id="clearSizes">Limpar Seleção</button>'+
+    '<section class="wall-panel"><h2>Seleção e Cálculo em Lote por Diâmetro Nominal (½″ a 80″)</h2>'+
+    '<div class="wall-toolbar"><button type="button" id="allSizes">☑ Selecionar Todos (½″ – 80″)</button>'+
+    '<button type="button" id="specRange">Faixa Padrão SPEC (½″ – 24″)</button><button type="button" id="largeRange">Grandes Diâmetros (26″ – 80″)</button><button type="button" id="addCustomSize">＋ Adicionar DN / OD Customizado</button><button type="button" id="clearSizes">Limpar Seleção</button>'+
     '<span id="sizeCount"></span><select id="batchAction" aria-label="Ações em lote"><option value="">Ações em Lote</option><option value="view">Alternar todas / selecionadas</option><option value="auto">Restaurar Schedule automático</option><option value="csv">Exportar selecionados</option></select></div>'+
     '<div class="wall-table grid" id="result"></div><div class="wall-toolbar wall-tail"><span id="calcStatus" role="status"></span>'+
     '<button type="button" id="exportSpec">Exportar para SPEC</button><button type="button" id="showMemory">Ver Memória Completa</button></div></section></div>'+
@@ -135,6 +137,7 @@ function renderWallCalculation(module) {
     '<p class="wall-catalog-selection"><small>Material e parede selecionados</small><strong id="sideWall">—</strong></p></div>'+
     '<div id="pipeDiagram"></div><dl class="wall-status"><div><dt>Elaborado por</dt><dd>—</dd></div>'+
     '<div><dt>Revisado por</dt><dd>—</dd></div><div><dt>Status</dt><dd id="sideStatus"></dd></div></dl></aside></div></div>'+
+    '<dialog id="customSize"><form id="customSizeForm"><h2>Adicionar DN / OD Customizado</h2>'+num('OD externo (mm)','customOd','',0.01,100000)+num('Parede nominal Tf (mm)','customWall','',0.001)+'<p id="customError" role="status"></p><button>Adicionar ao lote</button><button type="button" onclick="this.closest(\'dialog\').close()">Cancelar</button></form></dialog>'+
     '<dialog id="wallMemory"><h2>Memória de Cálculo — '+standard+'</h2><p id="memorySummary"></p><div class="grid" id="memoryRows"></div>'+
     '<form method="dialog"><button>Fechar</button></form></dialog>';
   const inputs = get('inputs');
@@ -199,24 +202,18 @@ function renderWallCalculation(module) {
       get('temperatureFactorLegend').hidden=!gas && temperatureFactor===1;
     }
     const valid=inputs.checkValidity() && factors;
-    const pressure=value('p')*{'MPa':1,'bar':0.1,'kgf/cm²':0.0980665,'psi':0.006894757293}[get('unit').value];
-    const extra=value('c')+(process?value('groove'):0), tol=value('tol')/100;
-    const resistance=valid ? factors.s*factors.e*multiplier*temperatureFactor+(process?pressure*factors.y:0) : null;
-    states[module]={...Object.fromEntries(fields.map(key=>[key,get(key).value])),
-      batch:[...selected],schedules:{...schedules},focus:activeSize};
+        states[module]={...Object.fromEntries(fields.map(key=>[key,get(key).value])),
+      batch:[...selected],schedules:{...schedules},custom:{...custom},focus:activeSize};
+    let calculated;
+    if(valid)try{calculated=engineeringCalculators.wallConditions(base,module,states[module]);}catch{}
     rowsBySize.clear();
     const rows=available.map(size=>{
-      const walls=wallsBySize.get(size), od=walls[0][4];
-      const t=valid ? pressure*od/(2*resistance) : null;
-      const usable=t!=null && (!process || (t<od/6 && pressure/(factors.s*factors.e)<=0.385));
-      const required=usable ? t+extra : null;
-      const nominal=required==null ? null : required/(1-tol);
-      const pick=nominal==null ? null : (schedules[size] && schedules[size]!=='auto' ?
-        walls[Number(schedules[size])] : walls.find(d=>d[6]>=nominal));
-      const status=!valid ? 'Dados pendentes' : !usable ? 'Fora de (3a)' : !pick ? 'Sem parede tabulada' :
-        pick[6]>=nominal ? '✓ OK' : 'Insuficiente';
+      const walls=getWalls(size), od=walls[0][4];
+      let result;
+      if(calculated)try{result=engineeringCalculators.engineeringWallRow(calculated,walls,schedules[size]);}catch{}
+      const {pressureWall:t,required,nominal,schedule:pick,status='Dados pendentes'}=result||{};
       rowsBySize.set(size,{status,pick,required});
-      return ['',size.split(' (')[0]+'″',format(od,1),format(factors?.e),format(multiplier),format(usable?t:null),format(required),format(nominal),'',
+      return ['',(Object.hasOwn(custom,size)?'OD '+format(od,1):size.split(' (')[0]+'″'),format(od,1),format(factors?.e),format(multiplier),format(t),format(required),format(nominal),'',
         format(pick?.[6]),format(pick?.[5],3),status];
     });
     const result=table(headers,rows);
@@ -232,7 +229,7 @@ function renderWallCalculation(module) {
       menu.setAttribute('aria-label','Schedule '+size);
       const suggested=rowsBySize.get(size).pick;
       const autoLabel=suggested && (!schedules[size] || schedules[size]==='auto') ? labelWall(suggested)+' (auto)' : 'Automático';
-      options(menu,[['auto',autoLabel],...wallsBySize.get(size).map((d,index)=>[index,labelWall(d)+' · '+format(d[6])])],schedules[size]||'auto');
+      options(menu,[['auto',autoLabel],...getWalls(size).map((d,index)=>[index,labelWall(d)+' · '+format(d[6])])],schedules[size]||'auto');
       row.cells[8].append(menu);
       menu.onchange=()=>{schedules[size]=menu.value;activeSize=size;run();get('result').querySelectorAll('select')[i]?.focus();};
       row.onclick=()=>{useRow(size);states[module].focus=size;};
@@ -243,7 +240,7 @@ function renderWallCalculation(module) {
     get('result').scrollTop=scroll;
     updateCount();
     const visible = selectedView && selected.size ? selected.size : available.length;
-    get('calcStatus').textContent=valid ? 'Exibindo '+visible+' de '+available.length+' diâmetros (Faixa ½″ a 36″)' : 'Confira os campos e os fatores da condição selecionada.';
+    get('calcStatus').textContent=valid ? 'Exibindo '+visible+' de '+available.length+' diâmetros (Faixa ½″ a 80″)' : 'Confira os campos e os fatores da condição selecionada.';
     useRow(rowsBySize.has(activeSize)?activeSize:available[0]);
   }
   function updateCount() {
@@ -276,7 +273,19 @@ function renderWallCalculation(module) {
   inputs.onchange=run;
   inputs.onsubmit=event=>{event.preventDefault();run();};
   get('allSizes').onclick=()=>setRange(()=>true);
-  get('specRange').onclick=()=>setRange(size=>wallsBySize.get(size)[0][3]<=24);
+  get('specRange').onclick=()=>setRange(size=>!Object.hasOwn(custom,size)&&getWalls(size)[0][3]<=24);
+  get('largeRange').onclick=()=>setRange(size=>!Object.hasOwn(custom,size)&&getWalls(size)[0][3]>=26);
+  get('addCustomSize').onclick=()=>get('customSize').showModal();
+  get('customSizeForm').onsubmit=event=>{
+    event.preventDefault();
+    const od=value('customOd'),wall=value('customWall');
+    const id='CUSTOM-'+crypto.randomUUID();
+    try{engineeringCalculators.pipeDimensions(base,id,{[id]:{od,wall}});}
+    catch(error){get('customError').textContent=error.message;return;}
+    if(available.length>=150){get('customError').textContent='Limite de 150 bitolas por lote.';return;}
+    custom[id]={od,wall};available.push(id);selected.add(id);activeSize=id;
+    get('customSizeForm').reset();get('customError').textContent='';get('customSize').close();run();
+  };
   get('clearSizes').onclick=()=>setRange(()=>false);
   get('batchAction').onchange=event=>{
     if(event.target.value==='auto'){selected.forEach(size=>delete schedules[size]);run();}
