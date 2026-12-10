@@ -10,6 +10,11 @@ CREATE TABLE IF NOT EXISTS disciplines (
   PRIMARY KEY (tenant_id,project_id,id),
   FOREIGN KEY (tenant_id,project_id) REFERENCES projects(tenant_id,id)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS project_configuration (
+  tenant_id TEXT NOT NULL, project_id TEXT NOT NULL, settings TEXT NOT NULL CHECK(json_valid(settings)),
+  PRIMARY KEY(tenant_id,project_id),
+  FOREIGN KEY(tenant_id,project_id) REFERENCES projects(tenant_id,id)
+) STRICT;
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, registration TEXT NOT NULL UNIQUE COLLATE NOCASE,
   name TEXT NOT NULL, password_hash TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1))
@@ -40,6 +45,7 @@ CREATE TABLE IF NOT EXISTS records (
   status TEXT NOT NULL CHECK(status IN ('RASCUNHO','APROVADO','EMITIDO')),
   created_by TEXT NOT NULL REFERENCES users(id), revision INTEGER NOT NULL DEFAULT 1, previous_id TEXT REFERENCES records(id),
   mr_id TEXT REFERENCES records(id), deleted INTEGER NOT NULL DEFAULT 0 CHECK(deleted IN (0,1)),
+  approved_by TEXT REFERENCES users(id),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY(tenant_id,project_id,discipline_id) REFERENCES disciplines(tenant_id,project_id,id)
 ) STRICT;
@@ -49,7 +55,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   id INTEGER PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), timestamp TEXT NOT NULL,
   ip_address TEXT NOT NULL, tenant_id TEXT NOT NULL, project_id TEXT NOT NULL, discipline_id TEXT NOT NULL,
   module TEXT NOT NULL, action TEXT NOT NULL, record_id TEXT,
-  valor_anterior TEXT, valor_novo TEXT
+  valor_anterior TEXT, valor_novo TEXT, user_agent TEXT, changed_fields TEXT
 ) STRICT;
 CREATE TRIGGER IF NOT EXISTS audit_append_only_update BEFORE UPDATE ON audit_logs
 BEGIN SELECT RAISE(ABORT,'audit_append_only'); END;

@@ -28,7 +28,7 @@
       <section class="rbac-panel"><h2>Regras Críticas de Segurança &amp; Governança</h2>
         <ul class="rules">
           <li><strong>Bloqueio de Edição Pós-Aprovação</strong><small>Cálculo, Espec, BOM e MR aprovados ou emitidos exigem nova revisão.</small></li>
-          <li><strong>Segregação de Funções (MR × PO)</strong><small>O criador da MR vinculada não pode aprovar ou emitir a PO.</small></li>
+          <li><strong>Segregação de Funções (MR × PO)</strong><small>Quem criou ou aprovou a MR não pode criar, aprovar ou emitir a PO vinculada. O servidor registra os bloqueios na auditoria.</small></li>
           <li><strong>Trilha de Auditoria</strong><small>Usuário, horário, IP e valores anterior e novo nas operações de escrita.</small></li>
           <li><strong>Escopo por Disciplina</strong><small>Acesso conferido no contexto autenticado de empresa, projeto e disciplina.</small></li>
         </ul>

@@ -38,7 +38,8 @@ A resposta de login inclui `expiresIn`, `user`, `context` e os dez itens de `mod
 - `GET`, `PATCH` e `DELETE /api/records/:module/:id` consultam, editam ou marcam registros para exclusão, conforme a permissão do perfil.
 - `POST /api/records/:module/:id/approve`, `/issue` e `/revise` executam as transições. Uma revisão cria outro registro e referencia o original.
 - `GET /api/rbac` e `/api/team` disponibilizam a consulta de Administração. `GET /api/audit` é exclusivo da administração global.
-- Mudanças de registros e inserções de auditoria ocorrem na mesma transação. O servidor valida a MR vinculada antes de aprovar ou emitir a PO.
+- Mudanças de registros e inserções de auditoria ocorrem na mesma transação. A criação, aprovação e emissão da PO exigem MR aprovada e são bloqueadas para quem criou ou aprovou a MR. O bloqueio gera um evento `SOD_BLOCKED`.
+- `GET /api/v1/admin/project-config` consulta os parâmetros do projeto ativo. `PUT` exige edição de Administração, grava a auditoria e disponibiliza a tolerância e a corrosão padrão para novas memórias de espessura.
 - A interface integra memórias de cálculo e consulta de perfis e auditoria. A matriz exibida é a matriz padrão e o provisionamento de usuários é feito pelo servidor. Os demais fluxos operacionais têm a API de registros como base.
 
 ## Teste local

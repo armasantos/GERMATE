@@ -17,8 +17,17 @@ model Project {
   name String
   tenant Tenant @relation(fields: [tenant_id], references: [id], onDelete: Restrict)
   disciplines Discipline[]
+  configuration ProjectConfiguration?
   @@id([tenant_id, id])
   @@map("projects")
+}
+model ProjectConfiguration {
+  tenant_id String
+  project_id String
+  settings String
+  project Project @relation(fields: [tenant_id, project_id], references: [tenant_id, id], onDelete: Restrict)
+  @@id([tenant_id, project_id])
+  @@map("project_configuration")
 }
 model Discipline {
   id String
@@ -39,7 +48,8 @@ model User {
   password_hash String
   enabled Int @default(1)
   access UserProjectAccess[]
-  records Record[]
+  records Record[] @relation("RecordAuthor")
+  approvedRecords Record[] @relation("RecordApprover")
   auditLogs AuditLog[]
   @@map("users")
 }
@@ -100,13 +110,15 @@ model Record {
   data String
   status String
   created_by String
+  approved_by String?
   revision Int @default(1)
   previous_id String? @unique(map: "record_revision")
   mr_id String?
   deleted Int @default(0)
   created_at String @default(dbgenerated("(CURRENT_TIMESTAMP::text)"))
   discipline Discipline @relation(fields: [tenant_id, project_id, discipline_id], references: [tenant_id, project_id, id], onDelete: Restrict)
-  author User @relation(fields: [created_by], references: [id], onDelete: Restrict)
+  author User @relation("RecordAuthor", fields: [created_by], references: [id], onDelete: Restrict)
+  approver User? @relation("RecordApprover", fields: [approved_by], references: [id], onDelete: Restrict)
   previous Record? @relation("Revisions", fields: [previous_id], references: [id], onDelete: Restrict)
   next Record? @relation("Revisions")
   mr Record? @relation("PurchaseRequisition", fields: [mr_id], references: [id], onDelete: Restrict)
@@ -127,6 +139,8 @@ model AuditLog {
   record_id String?
   valor_anterior String?
   valor_novo String?
+  user_agent String?
+  changed_fields String?
   user User @relation(fields: [user_id], references: [id], onDelete: Restrict)
   @@map("audit_logs")
 }

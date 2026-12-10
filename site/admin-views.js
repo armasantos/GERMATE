@@ -54,6 +54,13 @@ function configureAdminViews({session,api,table}){
       if(!session){body.textContent='Entre no servidor para consultar o projeto e a disciplina ativos.';return;}
       const c=session.context;
       appendTable(body,['Empresa','Projeto','Disciplina'],[[c.tenantId,c.project.name,c.discipline.name]]);
+      if(key==='projetos'){
+        try{
+          const {settings}=await api('/api/v1/admin/project-config');
+          if(ticket!==generation)return;
+          renderProjectSettings(body,settings,admin);
+        }catch(error){body.append(document.createTextNode(error.message));}
+      }
     }else if(key==='integracoes'){
       const [body]=layout(key,'Chaves de API & Webhooks','A emissão de chaves e a gestão de webhooks estão pendentes.');
       appendTable(body,['Conector','Estado'],[
@@ -108,4 +115,42 @@ function configureAdminViews({session,api,table}){
   }
   window.addEventListener('hashchange',route);
   route();
+}
+
+function renderProjectSettings(host,settings,editable){
+  const form=document.createElement('form');
+  form.className='project-config';
+  form.innerHTML='<h2>Parâmetros do Contrato</h2><div class="audit-filters">'+
+    '<label>Cliente<input name="client" maxlength="150"></label><label>Contrato<input name="contract" maxlength="150"></label>'+
+    '<label>Localização<input name="location" maxlength="150"></label>'+
+    '<label>Moeda<select name="currency"><option>BRL</option><option>USD</option><option>EUR</option></select></label>'+
+    '<label>Idioma padrão<select name="language"><option>PT</option><option>EN</option><option>ES</option></select></label>'+
+    '<label>Tolerância padrão (%)<input name="tolerance" type="number" min="0" max="99.99" step="any" required></label>'+
+    '<label>Corrosão padrão (mm)<input name="corrosion" type="number" min="0" step="any" required></label></div>'+
+    '<button type="submit">Salvar parâmetros</button><p role="status"></p>';
+  const defaults={client:'',contract:'',location:'',currency:'BRL',language:'PT',tolerance:12.5,corrosion:1.5};
+  for(const [key,value] of Object.entries(settings??defaults)){
+    const field=form.elements.namedItem(key);
+    if(field)field.value=value;
+  }
+  const button=form.querySelector('button'),status=form.querySelector('[role="status"]');
+  if(!editable){
+    for(const field of form.elements)field.disabled=true;
+    button.hidden=true;
+  }
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(!editable)return;
+    const body=Object.fromEntries(new FormData(form));
+    body.tolerance=Number(body.tolerance);body.corrosion=Number(body.corrosion);
+    button.disabled=true;
+    try{
+      const response=await fetch('/api/v1/admin/project-config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const result=await response.json();
+      if(!response.ok)throw Error(result.error);
+      status.textContent='Parâmetros salvos para o projeto ativo.';
+    }catch(error){status.textContent=error.message;}
+    finally{button.disabled=false;}
+  };
+  host.append(form);
 }

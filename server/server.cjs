@@ -39,6 +39,11 @@ async function initDb(file) {
   conn.exec(fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8'));
   if(!conn.prepare('PRAGMA table_info(records)').all().some(column=>column.name==='created_at'))
     conn.exec("ALTER TABLE records ADD COLUMN created_at TEXT NOT NULL DEFAULT ''");
+  if(!conn.prepare('PRAGMA table_info(records)').all().some(column=>column.name==='approved_by'))
+    conn.exec('ALTER TABLE records ADD COLUMN approved_by TEXT REFERENCES users(id)');
+  const auditColumns=conn.prepare('PRAGMA table_info(audit_logs)').all().map(column=>column.name);
+  if(!auditColumns.includes('user_agent'))conn.exec('ALTER TABLE audit_logs ADD COLUMN user_agent TEXT');
+  if(!auditColumns.includes('changed_fields'))conn.exec('ALTER TABLE audit_logs ADD COLUMN changed_fields TEXT');
   conn.exec('PRAGMA busy_timeout = 5000');
   let queue=Promise.resolve();
   const db={prepare:conn.prepare.bind(conn),close:()=>conn.close(),transaction(work){
@@ -141,10 +146,13 @@ function serve({db,secret,origin,secure}) {
     return row;
   }
   function snapshot(row){return row?{...row,data:JSON.parse(row.data)}:null;}
-  async function audit(claims,ip,module,action,id,before,after,connection){
-    await connection.prepare(`INSERT INTO audit_logs(user_id,timestamp,ip_address,tenant_id,project_id,discipline_id,module,action,record_id,valor_anterior,valor_novo)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(claims.sub,new Date().toISOString(),ip,...context(claims),module,action,id,
-      before?JSON.stringify(snapshot(before)):null,after?JSON.stringify(snapshot(after)):null);
+  async function audit(claims,ip,module,action,id,before,after,connection,userAgent){
+    const previous=snapshot(before), next=snapshot(after);
+    const changed=[...new Set([...Object.keys(previous||{}),...Object.keys(next||{})])]
+      .filter(key=>JSON.stringify(previous?.[key])!==JSON.stringify(next?.[key]));
+    await connection.prepare(`INSERT INTO audit_logs(user_id,timestamp,ip_address,tenant_id,project_id,discipline_id,module,action,record_id,valor_anterior,valor_novo,user_agent,changed_fields)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(claims.sub,new Date().toISOString(),ip,...context(claims),module,action,id,
+      previous?JSON.stringify(previous):null,next?JSON.stringify(next):null,userAgent?.slice(0,512)||null,JSON.stringify(changed));
   }
   function documentInput(body){
     if(typeof body.title!=='string'||!body.title.trim()||body.title.length>200||!body.data||typeof body.data!=='object'||Array.isArray(body.data))
@@ -164,41 +172,48 @@ function serve({db,secret,origin,secure}) {
       return json(res,200,{records:records.map(snapshot)});
     }
     const body=(action==='update'||(action==='create'&&!id))?await readJson(req):null;
+    const userAgent=req.headers['user-agent'];
     const record=await transaction(db,async tx=>{
       await authorize(req,module,action,tx);
       const before=id?await lookup(id,module,claims,tx):null;
       const newId=(action==='create')?randomUUID():id;
+      let mr;
+      if(module==='po' && (action==='create' || action==='approve')){
+        const mrId=before?.mr_id ?? body?.mr_id;
+        if(typeof mrId!=='string')fail(400,'Informe a MR vinculada.');
+        mr=await lookup(mrId,'mr',claims,tx);
+        if(!approved(mr))fail(409,'A MR vinculada precisa estar aprovada.');
+        const historicalApprover= !mr.approved_by && await tx.prepare(
+          "SELECT user_id FROM audit_logs WHERE module='mr' AND record_id=? AND action IN ('approve','issue') ORDER BY id DESC LIMIT 1"
+        ).get(mr.id);
+        const approver=mr.approved_by || historicalApprover?.user_id;
+        if(!approver)fail(409,'Não foi possível confirmar quem aprovou a MR vinculada.');
+        if(mr.created_by===claims.sub || approver===claims.sub){
+          await audit(claims,ip,module,'SOD_BLOCKED',id??mr.id,null,{data:JSON.stringify({mr_id:mr.id,operation:operation||action})},tx,userAgent);
+          return null;
+        }
+      }
       if(action==='create'){
         if(before && (!protectedModules.has(module)||!approved(before)))fail(409,'Nova revisão exige registro aprovado ou emitido.');
         if(before && await tx.prepare('SELECT 1 FROM records WHERE previous_id=?').get(before.id))fail(409,'Já existe revisão desse registro.');
         const [title,data]=before?[before.title,before.data]:documentInput(body);
-        let mrId=null;
-        if(module==='po'){
-          if(typeof body.mr_id!=='string')fail(400,'Informe a MR vinculada.');
-          const mr=await lookup(body.mr_id,'mr',claims,tx);
-          if(!approved(mr))fail(409,'A MR vinculada precisa estar aprovada.');
-          mrId=mr.id;
-        }
         await tx.prepare(`INSERT INTO records(id,tenant_id,project_id,discipline_id,module,title,data,status,created_by,revision,previous_id,mr_id)
-          VALUES (?,?,?,?,?,?,?,'RASCUNHO',?,?,?,?)`).run(newId,...context(claims),module,title,data,claims.sub,(before?.revision||0)+1,before?.id||null,mrId);
+          VALUES (?,?,?,?,?,?,?,'RASCUNHO',?,?,?,?)`).run(newId,...context(claims),module,title,data,claims.sub,(before?.revision||0)+1,before?.id||null,mr?.id??null);
       }else if(action==='approve'){
-        if(module==='po'){
-          const mr=await lookup(before.mr_id,'mr',claims,tx);
-          if(mr.created_by===claims.sub)fail(403,'Segregação de funções: o criador da MR não pode aprovar ou emitir a PO.');
-        }
         if(module==='mr' && claims.role_id==='COMPRADOR_SUPRIMENTOS')fail(403,'Aprovação de MR pertence à engenharia.');
         const next=operation==='issue'?'EMITIDO':'APROVADO';
         if(approved(before))fail(409,'Registro já aprovado ou emitido.');
-        await tx.prepare('UPDATE records SET status=? WHERE id=?').run(next,id);
+        await tx.prepare('UPDATE records SET status=?,approved_by=? WHERE id=?').run(next,claims.sub,id);
       }else{
         if(protectedModules.has(module)&&approved(before))fail(409,'Registro finalizado. Use Nova Revisão.');
         if(action==='delete')await tx.prepare('UPDATE records SET deleted=1 WHERE id=?').run(id);
         else await tx.prepare('UPDATE records SET title=?,data=? WHERE id=?').run(...documentInput(body),id);
       }
       const after=await tx.prepare('SELECT * FROM records WHERE id=?').get(newId);
-      await audit(claims,ip,module,operation||action,newId,before,after,tx);
+      await audit(claims,ip,module,operation||action,newId,before,after,tx,userAgent);
       return after;
     });
+    if(!record)fail(403,'Segregação de funções: quem criou ou aprovou a MR não pode criar, aprovar ou emitir a PO vinculada.');
     json(res,action==='create'?201:200,snapshot(record));
   }
 
@@ -256,6 +271,39 @@ function serve({db,secret,origin,secure}) {
         return json(res,200,{ok:true});
       }
       if(pathname.startsWith('/api/records'))return await recordRoute(req,res,url,ip);
+      if(pathname==='/api/v1/admin/project-config' && ['GET','PUT'].includes(req.method)){
+        const writing=req.method==='PUT';
+        const {claims}=await authorize(req,writing?'admin':undefined,writing?'update':undefined);
+        const project=[claims.tenant_id,claims.project_id];
+        const readSettings=async connection=>{
+          const row=await connection.prepare('SELECT settings FROM project_configuration WHERE tenant_id=? AND project_id=?').get(...project);
+          return row?.settings??null;
+        };
+        if(!writing){
+          const settings=await readSettings(db);
+          return json(res,200,{settings:settings?JSON.parse(settings):null});
+        }
+        const body=await readJson(req);
+        const settings={};
+        for(const key of ['client','contract','location']){
+          if(typeof body[key]!=='string'||body[key].length>150)fail(400,'Confira os campos do contrato.');
+          settings[key]=body[key].trim();
+        }
+        if(!['BRL','USD','EUR'].includes(body.currency)||!['PT','EN','ES'].includes(body.language)||
+          !Number.isFinite(body.tolerance)||body.tolerance<0||body.tolerance>=100||
+          !Number.isFinite(body.corrosion)||body.corrosion<0)fail(400,'Confira moeda, idioma, tolerância e corrosão.');
+        Object.assign(settings,{currency:body.currency,language:body.language,tolerance:body.tolerance,corrosion:body.corrosion});
+        const saved=JSON.stringify(settings);
+        await transaction(db,async tx=>{
+          await authorize(req,'admin','update',tx);
+          const before=await readSettings(tx);
+          await tx.prepare(`INSERT INTO project_configuration VALUES (?,?,?)
+            ON CONFLICT (tenant_id,project_id) DO UPDATE SET settings=excluded.settings`).run(...project,saved);
+          await audit(claims,ip,'admin',before?'UPDATE':'CREATE',claims.project_id,before?{data:before}:null,
+            {data:saved},tx,req.headers['user-agent']);
+        });
+        return json(res,200,{settings});
+      }
       if(req.method==='GET'&&pathname==='/api/rbac'){
         const {claims}=await authorize(req,'admin','read');
         const global=claims.role_id==='ADMIN_SISTEMA';

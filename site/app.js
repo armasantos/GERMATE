@@ -208,6 +208,7 @@ const homeModules = [
   ['rbac.html','admin','Administração','Usuários, permissões e configurações','Controle de acessos']
 ];
 let activeSession = null;
+let projectSettings = null;
 const cardPermissions={catalog:'catalogo',spec:'espec',math:'calculo',bom:'bom',requests:'mr',supply:'po',
   tracking:'diligenciamento',site:'site',reports:'relatorios',admin:'admin'};
 function can(module,action='read'){
@@ -293,6 +294,7 @@ async function startPortal(){
         catch(error){window.alert(error.message);}
       };
       if(can('calculo'))await refreshMemories();
+      if(can('calculo'))projectSettings=(await authenticatedApi('/api/v1/admin/project-config')).settings;
     }catch{location.assign('login.html');return;}
   }
   window.addEventListener('hashchange',route);

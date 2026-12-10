@@ -103,8 +103,8 @@ function renderWallCalculation(module) {
     (gas || terrestrial?num('Fator de Temperatura (T)','derate',1,0.000001,1):''))+'</div>'+
     '<div class="wall-fields wall-service"><label>Pressão de Projeto (P)<span class="pressure-input"><input id="p" required type="number" step="any" min="0" value="'+(process?53:gas?98.5:terrestrial?72:distribution?35:85.6)+'">'+
     '<select id="unit" aria-label="Unidade de pressão"><option>kgf/cm²</option><option>bar</option><option>MPa</option><option>psi</option></select></span></label>'+
-    num('Temperatura de Projeto (°C)','temperature',process?150:gas?50:terrestrial?55:distribution?40:60,-273.15)+num('Corrosão (mm)','c',process?3:1.5)+
-    num('Tolerância Fabr. (%)','tol',12.5,0,99.99)+(process?num('Rosca / Escavação (mm)','groove',0):'')+
+    num('Temperatura de Projeto (°C)','temperature',process?150:gas?50:terrestrial?55:distribution?40:60,-273.15)+num('Corrosão (mm)','c',projectSettings?.corrosion??(process?3:1.5))+
+    num('Tolerância Fabr. (%)','tol',projectSettings?.tolerance??12.5,0,99.99)+(process?num('Rosca / Escavação (mm)','groove',0):'')+
     '<button type="submit" class="wall-primary">＋ Calcular Todos os DNs</button>'+
     (compactPipeline?'<details class="wall-factors"><summary>'+ (terrestrial?'Fator F':'Outros fatores')+'</summary>':'</div>')+
     (!compactPipeline&&!process?'<details class="wall-factors"><summary>Condições de cálculo</summary>':'')+

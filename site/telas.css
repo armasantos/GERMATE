@@ -19,5 +19,6 @@
 .audit-filters label{display:grid;gap:4px;font-size:11px}
 .audit-filters input,.audit-filters select{border:1px solid #d9e1ea;border-radius:4px;max-width:145px;padding:5px}
 .audit-actions{margin-bottom:9px}
+.project-config{margin-top:16px;padding-top:13px;border-top:1px solid #d9e1ea}
 .rbac #matrix input{accent-color:#1d63dc}
 @media print{.rbac{display:block}.rbac-nav,.audit-filters,.audit-actions,.rbac button{display:none!important}.rbac-table{overflow:visible;max-height:none}}
