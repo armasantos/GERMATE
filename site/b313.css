@@ -112,3 +112,10 @@
   .wall-calculation .recent-memories{margin-top:auto}
 }
 @media print{.wall-actions,.wall-toolbar{display:none}.wall-table{max-height:none;overflow:visible}.wall-layout{grid-template-columns:1fr}.wall-content{padding:0}.wall-table table{min-width:0}.wall-panel{break-inside:avoid}}
+
+.calculation #page:has(>.restricted){align-self:start;margin:0;width:100%}
+.restricted{padding:22px 17px;max-width:900px}
+.restricted h1{font-size:26px;letter-spacing:-.02em;margin-bottom:4px}
+.restricted .intro{color:#516278;font-size:13px;margin:0 0 16px}
+.restricted .notice{line-height:1.5}
+.restricted .notice a{margin-left:4px;font-weight:600;color:#2357ad}

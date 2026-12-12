@@ -248,7 +248,10 @@ function route() {
   if(id!=='inicio')window.germateUnmountHome?.();
   if (id==='inicio') home();
   else if (id==='calculo' || id==='historico') calculationDashboard(id==='historico');
-  else if ((id==='base'||wallCalculation)&&!base) page.innerHTML='<h1>Bases normativas</h1><p class="notice">Esta ferramenta requer acesso ao servidor autenticado do GERMATE.</p>';
+  else if ((id==='base'||wallCalculation)&&!base) {const tool=id==='base'?['base','Materiais e dimensões','ASME B31.3-2024 e ASME B36.10-2022']:calculationTools.find(t=>t[0]===id)||[id,'Bases normativas',''];
+    page.innerHTML='<section class="restricted"><h1>'+tool[1]+'</h1>'+(tool[2]?'<p class="intro">'+tool[2]+'</p>':'')+
+    '<div class="notice"><strong>Demonstração pública.</strong> Esta ferramenta usa as bases normativas, que ficam disponíveis somente no ambiente autenticado do GERMATE.'+
+    ' <a href="login.html">Acessar o sistema</a></div></section>';}
   else if (id==='base') catalog();
   else if(id==='cadastro')renderCatalogRegistry();
   else if (id==='pressao') page.innerHTML='<h1>Pressão máxima admissível</h1><p class="intro">Tubulação × Flange · Comparação por bitola e temperatura</p>'+
