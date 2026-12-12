@@ -82,10 +82,12 @@ footer button{background:none;color:inherit;font:inherit;padding:0;border-radius
 .module-icon,.module-card:nth-child(n) .module-icon{width:86px;height:86px;margin:0 0 7px}
 .module-card h2{font-size:14px}
 .module-card p{font-size:10px;margin-bottom:9px}
-.module-action{padding-top:7px;gap:3px}
+.module-action{padding-top:7px;gap:3px;flex-wrap:wrap}
 .module-action span,.module-action .access{white-space:nowrap;font-size:9px;padding:2px 5px;border:1px solid #e0e6ec;border-radius:20px}
 .module-action .access{background:#f7f9fa}
 @media(max-width:1000px){.module-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:780px){.module-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.brand-caption{display:none}}
 @media(max-width:605px){.module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.home #page{padding:25px 14px}.masthead{padding-inline:13px}.header-tools{gap:8px}.profile span{display:none}}
 @media(max-width:380px){.module-card{padding-inline:8px}.module-action{flex-wrap:wrap}}
+
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0}
